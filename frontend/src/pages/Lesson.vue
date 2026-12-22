@@ -117,13 +117,13 @@
 								</Tooltip>
 								<Button v-if="lesson.data.prev" @click="switchLesson('prev')">
 									<template #prefix>
-										<span class="lucide-chevron-left size-4" />
+										<span class="lucide-chevron-left size-4 rtl:rotate-180" />
 									</template>
 									<span>{{ __('Previous') }}</span>
 								</Button>
 								<Button v-if="lesson.data.next" @click="switchLesson('next')">
 									<template #suffix>
-										<span class="lucide-chevron-right size-4" />
+										<span class="lucide-chevron-right size-4 rtl:rotate-180" />
 									</template>
 									<span>{{ __('Next') }}</span>
 								</Button>
@@ -152,7 +152,7 @@
 								</Button>
 								<Button v-if="lesson.data.prev" @click="switchLesson('prev')">
 									<template #prefix>
-										<span class="lucide-chevron-left size-4" />
+										<span class="lucide-chevron-left size-4 rtl:rotate-180" />
 									</template>
 									<span>
 										{{ __('Previous') }}
@@ -161,7 +161,7 @@
 
 								<Button v-if="lesson.data.next" @click="switchLesson('next')">
 									<template #suffix>
-										<span class="lucide-chevron-right size-4" />
+										<span class="lucide-chevron-right size-4 rtl:rotate-180" />
 									</template>
 									<span>
 										{{ __('Next') }}

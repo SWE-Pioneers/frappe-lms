@@ -1,23 +1,26 @@
+{% from "templates/includes/login/macros.html" import alert_banner %}
 {% set custom_signup_content = frappe.db.get_single_value("LMS Settings", "custom_signup_content") %}
-<form class="signup-form" role="form">
-    <div class="page-card-body">
-        <div class="form-group">
+<form class="signup-form form-signin flex flex-col gap-6" role="form">
+    <div class="page-card-body flex flex-col gap-4">
+        {{ alert_banner("success") }}
+        {{ alert_banner("error") }}
+        <div class="form-group flex flex-col items-start gap-1.5 mb-0">
             <label class="form-label sr-only" for="signup_fullname"> {{ _("Full Name") }} </label>
             <input type="text" id="signup_fullname" class="form-control" placeholder="{{ _('Jane Doe') }}"
-            required autofocus>
+            required autofocus autocomplete="name">
         </div>
-        <div class="form-group">
+        <div class="form-group flex flex-col items-start gap-1.5 mb-0">
             <label class="form-label sr-only" for="signup_email"> {{ _("Email") }} </label>
             <input type="email" id="signup_email" class="form-control"
-            placeholder="{{ _('jane@example.com') }}" required>
+            placeholder="{{ _('jane@example.com') }}" required autocomplete="username">
         </div>
 
         {% if frappe.db.get_single_value("LMS Settings", "user_category") %}
-        <div class="form-group">
+        <div class="form-group flex flex-col items-start gap-1.5 mb-0">
             <label class="form-label sr-only"> {{ _("User Category") }} </label>
-            <div class="control-input-wrapper">
-                <div class="control-input flex align-center">
-                    <select type="text" id="user_category" data-fieldname="user_category" style="color: var(--text-light)"
+            <div class="control-input-wrapper w-full">
+                <div class="control-input flex align-center relative" style="position: relative;">
+                    <select type="text" id="user_category" data-fieldname="user_category" style="color: var(--text-light); padding-inline-end: 2rem;"
                     class="input-with-feedback form-control ellipsis" data-fieldtype="Select" required>
                         <option value=""> {{ _("Category") }} </option>
                         <option value="Business Owner"> {{ _("Business Owner") }} </option>
@@ -27,13 +30,16 @@
                         <option value="Freelancer/Just looking"> {{ _("Freelancer/Just looking") }} </option>
                         <option value="Others"> {{ _("Others") }} </option>
                     </select>
+                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; inset-inline-end: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; pointer-events: none; color: var(--ink-gray-6, #6b7280);">
+                        <path d="M4 6l4 4 4-4" />
+                    </svg>
                 </div>
             </div>
         </div>
         {% endif %}
 
         {% if custom_signup_content %}
-        <div class="form-group">
+        <div class="form-group mb-0">
             <div class="checkbox">
                 <label>
                     <span class="input-area">
@@ -48,12 +54,12 @@
         </div>
         {% endif %}
     </div>
-    <div class="page-card-actions">
-        <button class="btn btn-sm btn-primary btn-block btn-signup"
+    <div class="page-card-actions flex flex-col gap-3">
+        <button class="es-button w-full btn-signup" data-variant="solid"
             type="submit">{{ _("Sign up") }}</button>
 
-        <p class="text-center sign-up-message">
-            <a href="#login" class="blue">{{ _("Have an account? Login") }}</a>
+        <p class="text-center sign-up-message text-p-sm text-ink-gray-6 mt-auto mb-0">
+            <a href="#login" class="text-p-sm-semibold text-ink-gray-6">{{ _("Have an account? Login") }}</a>
         </p>
     </div>
 </form>
@@ -79,21 +85,37 @@
         const email = ($("#signup_email").val() || "").trim();
         const full_name = frappe.utils.xss_sanitise(($("#signup_fullname").val() || "").trim());
 
+        $("section:visible .login-error-banner, section:visible .login-success-banner").addClass("hidden");
+
         if (!email || !validate_email(email) || !full_name) {
-            login.set_status('{{ _("Valid email and name required") }}', 'red');
+            if (login.show_error_banner) {
+                login.show_error_banner('{{ _("Valid email and name required") }}');
+            } else {
+                login.set_status('{{ _("Valid email and name required") }}', 'red');
+            }
             return false;
+        }
+
+        if (login.show_loading) {
+            login.show_loading();
         }
 
         frappe.call({
             method: "lms.lms.user.sign_up",
+            freeze: true,
             args: {
                 "email": email,
                 "full_name": full_name,
                 "verify_terms": $("#signup-terms").prop("checked") ? 1 : 0,
                 "user_category": $("#user_category").length ?  $("#user_category").val() : ""
             },
-            statusCode: login.login_handlers
-        })
+            statusCode: login.login_handlers,
+            always: function () {
+                if (login.hide_loading) {
+                    login.hide_loading();
+                }
+            }
+        });
         return false;
     }
 </script>

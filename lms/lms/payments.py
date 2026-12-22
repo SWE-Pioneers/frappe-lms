@@ -1,7 +1,10 @@
 import frappe
 from frappe import _
-
+from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
+from frappe.utils import escape_html
 from payments.utils import get_enabled_payment_gateways
+
+LIBYAN_PLUTU_SUB_GATEWAYS = {"Sadad", "Adfali", "Local Bank Cards", "T-Lync"}
 
 from lms.lms.utils import (
 	complete_enrollment,
@@ -74,12 +77,20 @@ def get_payment_link(
 	coupon_code: str | None = None,
 	country: str | None = None,
 	payment_gateway: str | None = None,
+	plutu_sub_gateway: str | None = None,
+	mobile_no: str | None = None,
+	customer_institution_id: str | None = None,
+	customer_identifier: str | None = None,
 ):
 	payment_gateway = resolve_gateway(payment_gateway)
 	address = frappe._dict(address)
 	redirect_to = get_redirect_url(doctype, docname, payment_for_certificate)
 
-	details = frappe._dict(get_order_summary(doctype, docname, coupon=coupon_code, country=country))
+	summary_country = country
+	if (payment_gateway == "Plutu" and plutu_sub_gateway in LIBYAN_PLUTU_SUB_GATEWAYS) or payment_gateway == "OnePay":
+		summary_country = "Libya"
+
+	details = frappe._dict(get_order_summary(doctype, docname, coupon=coupon_code, country=summary_country))
 	title = details.title
 	currency = details.currency
 	original_amount = details.original_amount
@@ -135,6 +146,15 @@ def get_payment_link(
 		"redirect_to": redirect_to,
 		"payment": payment.name,
 	}
+	if plutu_sub_gateway:
+		payment_details["sub_gateway"] = plutu_sub_gateway
+	effective_mobile = (mobile_no or address.get("phone") or "").strip()
+	if effective_mobile:
+		payment_details["mobile_no"] = effective_mobile
+	if customer_institution_id:
+		payment_details["customer_institution_id"] = customer_institution_id
+	if customer_identifier or effective_mobile:
+		payment_details["customer_identifier"] = customer_identifier or effective_mobile
 
 	# The controller creates the order itself when no `order_id` is supplied
 	# (see RazorpaySettings.get_payment_url). Pre-creating one here made the
@@ -246,3 +266,278 @@ def save_address(address: dict) -> str:
 	)
 	address_doc.save(ignore_permissions=True)
 	return address_doc.name
+
+
+@frappe.whitelist()
+def request_unsupported_payment_method(
+	doctype: str,
+	docname: str,
+	requested_method: str,
+	currency: str | None = None,
+	amount: float | int | None = None,
+	notes: str | None = None,
+):
+	"""Record a learner's request for an unsupported payment method and notify admins."""
+	if frappe.session.user == "Guest":
+		frappe.throw(_("Please login to submit a payment method request."), frappe.PermissionError)
+
+	if doctype not in ("LMS Course", "LMS Batch") or not frappe.db.exists(doctype, docname):
+		frappe.throw(_("Invalid item specified."), frappe.DoesNotExistError)
+
+	method_clean = str(requested_method or "").strip()[:140]
+	if not method_clean:
+		frappe.throw(_("Please specify the payment method you would like to use."))
+
+	notes_clean = str(notes or "").strip()[:500]
+	item_title = frappe.db.get_value(doctype, docname, "title") or docname
+	requester = frappe.session.user
+
+	comment_html = (
+		f"<p><strong>Unsupported Payment Method Request</strong></p>"
+		f"<p>User: {escape_html(requester)}<br>"
+		f"Method: {escape_html(method_clean)}<br>"
+		f"Amount: {escape_html(str(amount or ''))} {escape_html(str(currency or ''))}"
+	)
+	if notes_clean:
+		comment_html += f"<br>Notes: {escape_html(notes_clean)}"
+	comment_html += "</p>"
+
+	frappe.get_doc(
+		{
+			"doctype": "Comment",
+			"comment_type": "Comment",
+			"reference_doctype": doctype,
+			"reference_name": docname,
+			"comment_email": requester,
+			"content": comment_html,
+		}
+	).insert(ignore_permissions=True)
+
+	admin_users = frappe.get_all(
+		"Has Role",
+		filters={"role": ["in", ["Moderator", "System Manager"]], "parenttype": "User"},
+		pluck="parent",
+	)
+	recipients = sorted(
+		{u for u in admin_users if u not in ("Guest",) and frappe.db.get_value("User", u, "enabled")}
+	)
+	subject = _("Payment method request: {0} ({1})").format(method_clean, item_title)
+	if recipients:
+		make_notification_logs(
+			{
+				"subject": subject,
+				"email_content": comment_html,
+				"document_type": doctype,
+				"document_name": docname,
+				"from_user": requester,
+				"type": "Alert",
+			},
+			recipients,
+		)
+		if frappe.db.exists("Email Account", {"enable_outgoing": 1}):
+			try:
+				frappe.sendmail(
+					recipients=recipients,
+					subject=subject,
+					message=comment_html,
+					now=True,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "Unsupported Payment Request Email Error")
+
+	return {
+		"recorded": True,
+		"requested_method": method_clean,
+		"message": _(
+			"We recorded your request to pay with {0}. Our team has been notified and will contact you shortly."
+		).format(method_clean),
+	}
+
+
+def _notify_admins(
+	subject: str, html_body: str, doctype: str, docname: str, requester: str, error_title: str
+) -> None:
+	admin_users = frappe.get_all(
+		"Has Role",
+		filters={"role": ["in", ["Moderator", "System Manager"]], "parenttype": "User"},
+		pluck="parent",
+	)
+	recipients = sorted(
+		{u for u in admin_users if u not in ("Guest",) and frappe.db.get_value("User", u, "enabled")}
+	)
+	if not recipients:
+		return
+	make_notification_logs(
+		{
+			"subject": subject,
+			"email_content": html_body,
+			"document_type": doctype,
+			"document_name": docname,
+			"from_user": requester,
+			"type": "Alert",
+		},
+		recipients,
+	)
+	if frappe.db.exists("Email Account", {"enable_outgoing": 1}):
+		try:
+			frappe.sendmail(
+				recipients=recipients,
+				subject=subject,
+				message=html_body,
+				now=True,
+			)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), error_title)
+
+
+@frappe.whitelist()
+def get_lypay_manual_details():
+	"""Return configured LyPay IBAN and account holder details for manual zero-fee transfers."""
+	if not frappe.db.exists("DocType", "LyPay Settings"):
+		return {"configured": False, "iban": "", "account_name": ""}
+	settings = frappe.get_single("LyPay Settings")
+	iban = (settings.get("lypay_creditor_iban") or "").strip()
+	account_name = (settings.get("lypay_creditor_name") or "").strip()
+	return {
+		"configured": bool(iban),
+		"iban": iban,
+		"account_name": account_name,
+	}
+
+
+@frappe.whitelist()
+def submit_lypay_manual_payment(
+	doctype: str,
+	docname: str,
+	address: dict | str,
+	payment_for_certificate: int = 0,
+	transfer_reference: str = "",
+	sender_name: str | None = None,
+	coupon_code: str | None = None,
+	notes: str | None = None,
+):
+	"""Record a zero-fee manual LyPay IBAN transfer awaiting admin confirmation."""
+	if frappe.session.user == "Guest":
+		frappe.throw(_("Please login to submit a payment."), frappe.PermissionError)
+
+	if doctype not in ("LMS Course", "LMS Batch") or not frappe.db.exists(doctype, docname):
+		frappe.throw(_("Invalid item specified."), frappe.DoesNotExistError)
+
+	ref_clean = str(transfer_reference or "").strip()[:140]
+	if not ref_clean:
+		frappe.throw(_("Please enter your LyPay transfer reference."))
+
+	if isinstance(address, str):
+		address = frappe.parse_json(address)
+	address = frappe._dict(address or {})
+
+	redirect_to = get_redirect_url(doctype, docname, payment_for_certificate)
+	if already_has_access(doctype, docname, payment_for_certificate):
+		save_address(address)
+		return {"already_enrolled": True, "redirect_to": redirect_to}
+
+	details = frappe._dict(get_order_summary(doctype, docname, coupon=coupon_code, country="Libya"))
+	amount = details.original_amount - details.get("discount_amount", 0)
+	gst_amount = details.get("gst_applied", 0)
+	amount_with_gst = get_amount_with_gst(amount, gst_amount)
+	total_amount = amount_with_gst if amount_with_gst else amount
+
+	payment = record_payment(
+		address,
+		doctype,
+		docname,
+		amount,
+		details.original_amount,
+		details.currency,
+		amount_with_gst,
+		details.get("discount_amount", 0),
+		payment_for_certificate,
+		coupon_code,
+		details.get("coupon"),
+	)
+
+	if total_amount <= 0:
+		frappe.db.set_value("LMS Payment", payment.name, "payment_received", 1)
+		complete_enrollment(payment.name, doctype, docname)
+		return {"already_enrolled": True, "redirect_to": redirect_to, "payment": payment.name}
+
+	lypay = get_lypay_manual_details()
+	sender_clean = str(sender_name or address.get("billing_name") or "").strip()[:140]
+	notes_clean = str(notes or "").strip()[:500]
+	item_title = details.title or docname
+	requester = frappe.session.user
+
+	comment_html = (
+		f"<p><strong>Manual LyPay IBAN Transfer (Pending Confirmation)</strong></p>"
+		f"<p>Payment Record: {escape_html(payment.name)}<br>"
+		f"Student: {escape_html(requester)}<br>"
+		f"Amount: {escape_html(str(total_amount))} {escape_html(str(details.currency))}<br>"
+		f"Transfer Reference: {escape_html(ref_clean)}<br>"
+		f"Sender Name: {escape_html(sender_clean)}"
+	)
+	if lypay.get("iban"):
+		comment_html += f"<br>Destination IBAN: {escape_html(lypay['iban'])}"
+	if notes_clean:
+		comment_html += f"<br>Notes: {escape_html(notes_clean)}"
+	comment_html += "</p>"
+
+	frappe.get_doc(
+		{
+			"doctype": "Comment",
+			"comment_type": "Comment",
+			"reference_doctype": "LMS Payment",
+			"reference_name": payment.name,
+			"comment_email": requester,
+			"content": comment_html,
+		}
+	).insert(ignore_permissions=True)
+
+	subject = _("LyPay transfer awaiting confirmation: {0} ({1})").format(payment.name, item_title)
+	_notify_admins(
+		subject, comment_html, "LMS Payment", payment.name, requester, "LyPay Manual Notification Error"
+	)
+
+	return {
+		"payment": payment.name,
+		"status": "Pending Confirmation",
+		"amount": total_amount,
+		"currency": details.currency,
+		"transfer_reference": ref_clean,
+		"message": _(
+			"Your LyPay transfer ({0}) has been recorded under payment {1}. Access will unlock once confirmed."
+		).format(ref_clean, payment.name),
+	}
+
+
+@frappe.whitelist()
+def confirm_manual_lypay_payment(payment_name: str):
+	"""Confirm a pending manual LyPay payment and enroll the learner."""
+	frappe.only_for(["Moderator", "System Manager"])
+	payment = frappe.get_doc("LMS Payment", payment_name)
+	if not payment.payment_received:
+		frappe.db.set_value("LMS Payment", payment.name, "payment_received", 1)
+	prev_user = frappe.session.user
+	try:
+		frappe.set_user(payment.member)
+		complete_enrollment(payment.name, payment.payment_for_document_type, payment.payment_for_document)
+	finally:
+		frappe.set_user(prev_user)
+	return {
+		"confirmed": True,
+		"payment": payment.name,
+		"member": payment.member,
+		"document_type": payment.payment_for_document_type,
+		"document": payment.payment_for_document,
+	}
+
+
+@frappe.whitelist()
+def get_onepay_institutions():
+	"""Return OnePay customer institutions if OnePay is enabled and configured."""
+	from payments.utils import is_gateway_configured
+
+	if not frappe.db.get_value("Payment Gateway", "OnePay", "show_in_checkout"):
+		return []
+	if not is_gateway_configured("OnePay"):
+		return []
+	return frappe.get_single("OnePay Settings").get_institutions()
