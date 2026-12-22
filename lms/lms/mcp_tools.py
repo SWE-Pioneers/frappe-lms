@@ -25,7 +25,7 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import frappe
 from frappe import _
@@ -1190,9 +1190,32 @@ def upsert_program(
 		"program": doc.name,
 		"title": doc.title,
 		"published": doc.published,
+		"enforce_course_order": doc.enforce_course_order,
 		"course_count": doc.course_count,
 		"member_count": doc.member_count,
+		"url": frappe.utils.get_url(f"/lms/programs/{quote(doc.name)}"),
+		"programs_url": frappe.utils.get_url("/lms/programs"),
 	}
+
+
+@frappe.whitelist()
+def list_programs(published: int | bool | None = None, limit: int = 50) -> dict:
+	"""List LMS Programs with their courses, member counts, and shareable URLs."""
+	_require_roles(["Moderator", "Course Creator", "System Manager", "LMS Student"])
+	filters = {}
+	if published is not None:
+		filters["published"] = _as_bool(published)
+	rows = frappe.get_all(
+		"LMS Program",
+		filters=filters,
+		fields=["name", "title", "published", "enforce_course_order", "course_count", "member_count"],
+		order_by="modified desc",
+		limit_page_length=cint(limit) or 50,
+	)
+	for r in rows:
+		r["courses"] = frappe.get_all("LMS Program Course", filters={"parent": r["name"]}, pluck="course", order_by="idx asc")
+		r["url"] = frappe.utils.get_url(f"/lms/programs/{quote(r['name'])}")
+	return {"programs": rows, "count": len(rows)}
 
 
 @frappe.whitelist()
@@ -1215,6 +1238,7 @@ def upsert_batch(
 	video_link: str | None = None,
 	paid_batch: int | bool | None = None,
 	amount: float | int | None = None,
+	amount_usd: float | int | None = None,
 	currency: str | None = None,
 	evaluation_end_date: str | None = None,
 	courses: list | str | None = None,
@@ -1287,6 +1311,8 @@ def upsert_batch(
 		doc.paid_batch = _as_bool(paid_batch)
 	if amount is not None:
 		doc.amount = flt(amount)
+	if amount_usd is not None:
+		doc.amount_usd = flt(amount_usd)
 	if currency is not None:
 		doc.currency = currency
 	if evaluation_end_date is not None:
@@ -1332,8 +1358,46 @@ def upsert_batch(
 		"batch": doc.name,
 		"title": doc.title,
 		"published": doc.published,
+		"allow_self_enrollment": doc.allow_self_enrollment,
+		"paid_batch": doc.paid_batch,
+		"amount": doc.amount,
+		"amount_usd": getattr(doc, "amount_usd", 0),
+		"currency": doc.currency,
 		"courses": [r.course for r in doc.courses],
+		"url": frappe.utils.get_url(f"/lms/batches/{quote(doc.name)}"),
 	}
+
+
+@frappe.whitelist()
+def list_batches(published: int | bool | None = None, limit: int = 50) -> dict:
+	"""List LMS Batches with enrollment settings, pricing, and shareable URLs."""
+	_require_roles(["Moderator", "Course Creator", "System Manager", "LMS Student"])
+	filters = {}
+	if published is not None:
+		filters["published"] = _as_bool(published)
+	rows = frappe.get_all(
+		"LMS Batch",
+		filters=filters,
+		fields=[
+			"name",
+			"title",
+			"published",
+			"allow_self_enrollment",
+			"start_date",
+			"end_date",
+			"seat_count",
+			"paid_batch",
+			"amount",
+			"amount_usd",
+			"currency",
+		],
+		order_by="start_date desc",
+		limit_page_length=cint(limit) or 50,
+	)
+	for r in rows:
+		r["courses"] = frappe.get_all("Batch Course", filters={"parent": r["name"]}, pluck="course", order_by="idx asc")
+		r["url"] = frappe.utils.get_url(f"/lms/batches/{quote(r['name'])}")
+	return {"batches": rows, "count": len(rows)}
 
 
 @frappe.whitelist()
@@ -1764,7 +1828,51 @@ def upsert_badge(
 		}
 	)
 	doc.save(ignore_permissions=True)
-	return {"badge": doc.name, "title": doc.title, "event": doc.event, "enabled": doc.enabled}
+	return {"badge": doc.name, "title": doc.title, "description": doc.description, "event": doc.event, "enabled": doc.enabled}
+
+
+@frappe.whitelist()
+def rename_badge(
+	old_name: str,
+	new_title: str,
+	description: str | None = None,
+	condition: str | None = None,
+) -> dict:
+	"""Rename an LMS Badge (updates both doc.name and title) and optionally update description/condition."""
+	_require_roles(ADMIN_ROLES)
+	old_name = str(old_name or "").strip()
+	new_title = str(new_title or "").strip()
+	if not old_name or not new_title:
+		frappe.throw(_("old_name and new_title are required."))
+	if not frappe.db.exists("LMS Badge", old_name):
+		frappe.throw(_("Badge {0} does not exist.").format(old_name), frappe.DoesNotExistError)
+
+	target_name = old_name
+	if old_name != new_title:
+		if frappe.db.exists("LMS Badge", new_title):
+			frappe.throw(_("Badge {0} already exists.").format(new_title))
+		target_name = frappe.rename_doc("LMS Badge", old_name, new_title, merge=False)
+
+	doc = frappe.get_doc("LMS Badge", target_name)
+	doc.title = new_title
+	if description is not None:
+		doc.description = description
+	if condition is not None:
+		doc.condition = condition
+	doc.save(ignore_permissions=True)
+	return {"badge": doc.name, "title": doc.title, "description": doc.description, "condition": doc.condition}
+
+
+@frappe.whitelist()
+def delete_badge(badge: str) -> dict:
+	"""Delete an LMS Badge (and its assignments if needed)."""
+	_require_roles(ADMIN_ROLES)
+	if not frappe.db.exists("LMS Badge", badge):
+		frappe.throw(_("Badge {0} does not exist.").format(badge), frappe.DoesNotExistError)
+	for ba in frappe.get_all("LMS Badge Assignment", filters={"badge": badge}, pluck="name"):
+		frappe.delete_doc("LMS Badge Assignment", ba, ignore_permissions=True)
+	frappe.delete_doc("LMS Badge", badge, ignore_permissions=True)
+	return {"deleted": badge}
 
 
 @frappe.whitelist()
