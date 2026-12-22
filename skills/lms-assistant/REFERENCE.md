@@ -3,6 +3,7 @@
 All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User (`System User`) token with appropriate LMS staff roles (`System Manager`, `Moderator`, `Course Creator`, `Batch Evaluator`).
 
 ## 1. Curriculum Authoring
+- `lms.lms.mcp_tools.get_course_curriculum(course)`
 - `lms.lms.mcp_tools.upsert_course(title, name=None, category=None, tags=None, short_introduction=None, description=None, image=None, video_link=None, published=None, featured=None, upcoming=None, disable_self_learning=None, paid_course=None, paid_certificate=None, enable_certification=None, course_price=None, currency=None, evaluator=None, timezone=None, instructors=None, related_courses=None, chapters=None, replace_chapters=0)`
 - `lms.lms.mcp_tools.upsert_chapter_lessons(course, chapter_title, lessons=None, chapter_name=None, is_scorm_package=0, replace_lessons=0)`
 - `lms.lms.mcp_tools.upsert_lesson(course, chapter, title, name=None, content=None, blocks=None, body=None, youtube=None, quiz_id=None, assignment=None, include_in_preview=None, instructor_notes=None, instructor_content=None)`
@@ -19,8 +20,12 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.upsert_assignment(title, question, type="Text", course=None, lesson=None, grade_assignment=0, show_answer=0, answer=None, attach_to_lesson=1, name=None)`
 - `lms.lms.mcp_tools.grade_assignment_submission(submission, status, comments=None)`
 - `lms.lms.mcp_tools.upsert_programming_exercise(title, problem_statement, language="Python", test_cases=None, name=None)`
-- `lms.lms.mcp_tools.upsert_badge(title, description, image, reference_doctype="LMS Course", event="Manual Assignment", user_field="owner", condition=None, field_to_check=None, grant_only_once=1, enabled=1, name=None)`
+- `lms.lms.mcp_tools.list_badges(enabled=None, event=None, reference_doctype=None)`
+- `lms.lms.mcp_tools.upsert_badge(title, description=None, image=None, reference_doctype="LMS Course", event="Manual Assignment", user_field="owner", condition=None, field_to_check=None, grant_only_once=1, enabled=1, name=None)`
 - `lms.lms.mcp_tools.award_badge(badge, members)`
+- `lms.lms.mcp_tools.evaluate_badge(badge)`
+- `lms.lms.mcp_tools.list_badge_assignments(badge=None, member=None, limit=100)`
+- `lms.lms.mcp_tools.revoke_badge_assignment(assignment=None, badge=None, member=None)`
 - `lms.lms.mcp_tools.issue_certificate(member, issue_date=None, template=None, course=None, batch_name=None, expiry_date=None, published=1)`
 
 ## 4. Coupons, Students, Media, CSVs, SEO & Config

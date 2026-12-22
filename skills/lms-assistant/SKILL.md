@@ -22,11 +22,11 @@ Use this skill whenever managing or updating Frappe LMS data through the site's 
 ## Method Index (`lms.lms.mcp_tools.*` via `call_method`)
 
 See `skill://lms/lms-assistant/REFERENCE.md` for full parameters and examples:
-- **Audit & Overview:** `get_lms_admin_overview`, `get_csv_templates`
+- **Audit & Overview:** `get_lms_admin_overview`, `get_course_curriculum`, `get_csv_templates`
 - **Media Upload:** `upload_lms_media`
 - **Curriculum:** `upsert_course`, `upsert_chapter_lessons`, `upsert_lesson`, `reorder_curriculum`
 - **Programs & Batches:** `upsert_program`, `upsert_batch`, `upsert_live_class`
-- **Assessments & Credentials:** `upsert_quiz`, `upsert_assignment`, `grade_assignment_submission`, `upsert_programming_exercise`, `upsert_badge`, `award_badge`, `issue_certificate`
+- **Assessments & Credentials:** `upsert_quiz`, `upsert_assignment`, `grade_assignment_submission`, `upsert_programming_exercise`, `list_badges`, `upsert_badge`, `award_badge`, `evaluate_badge`, `list_badge_assignments`, `revoke_badge_assignment`, `issue_certificate`
 - **Commerce & Students:** `upsert_coupon`, `enroll_students`
 - **CSV Imports:** `import_courses_csv`, `import_batches_csv`, `import_students_csv`
 - **SEO & Site Settings:** `upsert_meta_tags`, `update_lms_config`

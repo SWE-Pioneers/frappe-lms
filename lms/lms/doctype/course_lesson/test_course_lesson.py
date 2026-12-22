@@ -439,3 +439,39 @@ class TestRenameSettledUntitledLessons(BaseTestUtils):
 		self.assertFalse(frappe.db.exists("Course Lesson", lesson.name))
 		self.assertTrue(frappe.db.exists("Course Lesson", expected))
 		self.cleanup_items.append(("Course Lesson", expected))
+
+
+	def test_get_quiz_progress_checks_quiz_id_field(self):
+		from lms.lms.doctype.course_lesson.course_lesson import get_quiz_progress
+
+		quiz = frappe.get_doc(
+			{
+				"doctype": "LMS Quiz",
+				"title": f"Quiz ID Gate {frappe.generate_hash(length=6)}",
+				"passing_percentage": 70,
+			}
+		).insert(ignore_permissions=True)
+		self.cleanup_items.append(("LMS Quiz", quiz.name))
+
+		lesson = self._create_lesson("Quiz ID Lesson", self.chapter.name, self.course.name)
+		frappe.db.set_value("Course Lesson", lesson.name, "quiz_id", quiz.name)
+
+		student = self._create_user("quiz-gate-student@example.com", "Quiz", "Student", ["LMS Student"])
+		prev_user = frappe.session.user
+		try:
+			frappe.set_user(student.name)
+			self.assertFalse(get_quiz_progress(lesson.name))
+			sub = frappe.get_doc(
+				{
+					"doctype": "LMS Quiz Submission",
+					"quiz": quiz.name,
+					"member": student.name,
+					"score": 8,
+					"score_out_of": 10,
+					"percentage": 80,
+				}
+			).insert(ignore_permissions=True)
+			self.cleanup_items.append(("LMS Quiz Submission", sub.name))
+			self.assertTrue(get_quiz_progress(lesson.name))
+		finally:
+			frappe.set_user(prev_user)

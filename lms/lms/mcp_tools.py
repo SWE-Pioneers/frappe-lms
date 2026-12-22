@@ -34,7 +34,7 @@ from lms.lms.api import (
 	validate_meta_data_permissions,
 	validate_meta_tags,
 )
-from lms.lms.doctype.lms_badge.lms_badge import award as award_badge_doc
+from lms.lms.doctype.lms_badge.lms_badge import award as award_badge_doc, eval_condition
 from lms.lms.doctype.lms_certificate.lms_certificate import get_default_certificate_template
 from lms.lms.utils import (
 	can_modify_batch,
@@ -622,6 +622,63 @@ def get_lms_admin_overview() -> dict:
 				"enable_mcp": system_settings.enable_mcp,
 			},
 		},
+	}
+
+
+@frappe.whitelist()
+def get_course_curriculum(course: str) -> dict:
+	"""Return full chapter and lesson IDs, titles, quizzes, and embedded assignments for a course."""
+	_require_course_access(course)
+	course_doc = frappe.get_doc("LMS Course", course)
+	chapters = []
+	for ch_ref in sorted(course_doc.chapters or [], key=lambda r: r.idx or 0):
+		ch_doc = frappe.get_doc("Course Chapter", ch_ref.chapter)
+		lessons = []
+		for ls_ref in sorted(ch_doc.lessons or [], key=lambda r: r.idx or 0):
+			ls_row = frappe.db.get_value(
+				"Course Lesson",
+				ls_ref.lesson,
+				["name", "title", "quiz_id", "include_in_preview", "content"],
+				as_dict=True,
+			)
+			if not ls_row:
+				continue
+			assignments = []
+			block_quizzes = []
+			for block in get_editorjs_blocks(ls_row.content):
+				b_type = block.get("type")
+				b_data = block.get("data") or {}
+				if b_type == "assignment" and b_data.get("assignment"):
+					assignments.append(b_data.get("assignment"))
+				elif b_type == "quiz" and b_data.get("quiz"):
+					block_quizzes.append(b_data.get("quiz"))
+			lessons.append(
+				{
+					"idx": ls_ref.idx,
+					"lesson": ls_row.name,
+					"title": ls_row.title,
+					"quiz_id": ls_row.quiz_id,
+					"block_quizzes": block_quizzes,
+					"assignments": assignments,
+					"include_in_preview": ls_row.include_in_preview,
+				}
+			)
+		chapters.append(
+			{
+				"idx": ch_ref.idx,
+				"chapter": ch_doc.name,
+				"title": ch_doc.title,
+				"lessons": lessons,
+			}
+		)
+	return {
+		"course": course_doc.name,
+		"title": course_doc.title,
+		"published": course_doc.published,
+		"paid_course": course_doc.paid_course,
+		"course_price": course_doc.course_price,
+		"currency": course_doc.currency,
+		"chapters": chapters,
 	}
 
 
@@ -1536,10 +1593,57 @@ def grade_assignment_submission(
 
 
 @frappe.whitelist()
+def list_badges(
+	enabled: int | bool | None = None,
+	event: str | None = None,
+	reference_doctype: str | None = None,
+) -> dict:
+	"""List LMS Badges with rule configuration and assignment counts."""
+	_require_roles(STAFF_ROLES)
+	filters = {}
+	if enabled is not None:
+		filters["enabled"] = _as_bool(enabled, 1)
+	if event:
+		filters["event"] = event
+	if reference_doctype:
+		filters["reference_doctype"] = reference_doctype
+
+	badges = frappe.get_all(
+		"LMS Badge",
+		filters=filters,
+		fields=[
+			"name",
+			"title",
+			"description",
+			"image",
+			"reference_doctype",
+			"event",
+			"user_field",
+			"field_to_check",
+			"condition",
+			"grant_only_once",
+			"enabled",
+		],
+		order_by="modified desc",
+	)
+	counts = {
+		row.badge: row.count
+		for row in frappe.get_all(
+			"LMS Badge Assignment",
+			fields=["badge", {"COUNT": "name", "as": "count"}],
+			group_by="badge",
+		)
+	}
+	for row in badges:
+		row["assignment_count"] = counts.get(row["name"], 0)
+	return {"badges": badges, "count": len(badges)}
+
+
+@frappe.whitelist()
 def upsert_badge(
 	title: str,
-	description: str,
-	image: str,
+	description: str | None = None,
+	image: str | None = None,
 	reference_doctype: str = "LMS Course",
 	event: str = "Manual Assignment",
 	user_field: str = "owner",
@@ -1553,19 +1657,44 @@ def upsert_badge(
 	_require_roles(ADMIN_ROLES)
 	if event not in ("New", "Value Change", "Manual Assignment"):
 		frappe.throw(_("Invalid badge event: {0}").format(event))
-
-	safe_image = _validate_file_ref(image)
-	if not safe_image:
-		frappe.throw(_("Badge image is required."))
-
-	cond_value = condition if condition is not None else ("{}" if event == "Manual Assignment" else "True")
+	if not frappe.db.exists("DocType", reference_doctype):
+		frappe.throw(_("Reference DocType {0} does not exist.").format(reference_doctype), frappe.DoesNotExistError)
 
 	target = name or frappe.db.get_value("LMS Badge", {"title": str(title).strip()}, "name")
 	doc = frappe.get_doc("LMS Badge", target) if target else frappe.new_doc("LMS Badge")
+
+	safe_image = _validate_file_ref(image) if image is not None else doc.image
+	if not safe_image:
+		frappe.throw(_("Badge image is required."))
+
+	final_description = description if description is not None else doc.description
+	if not final_description:
+		frappe.throw(_("Badge description is required."))
+
+	if condition is not None:
+		cond_value = condition
+	elif target and doc.condition is not None:
+		cond_value = doc.condition
+	else:
+		cond_value = "{}" if event == "Manual Assignment" else "True"
+
+	if event == "Manual Assignment" and cond_value:
+		try:
+			parsed_cond = json.loads(cond_value)
+			if not isinstance(parsed_cond, dict):
+				frappe.throw(_("Condition must be a JSON object for Manual Assignment."))
+		except ValueError:
+			frappe.throw(_("Condition must be in valid JSON format."))
+	elif cond_value:
+		try:
+			compile(cond_value, "<string>", "eval")
+		except Exception:
+			frappe.throw(_("Condition must be valid python code."))
+
 	doc.update(
 		{
 			"title": str(title).strip(),
-			"description": description,
+			"description": final_description,
 			"image": safe_image,
 			"reference_doctype": reference_doctype,
 			"event": event,
@@ -1619,6 +1748,120 @@ def award_badge(badge: str, members: list | str) -> dict:
 				skipped.append(email)
 
 	return {"badge": badge_doc.name, "awarded": awarded, "skipped": skipped}
+
+
+@frappe.whitelist()
+def evaluate_badge(badge: str) -> dict:
+	"""Evaluate a badge rule against existing records and award all qualifying members."""
+	_require_roles(STAFF_ROLES)
+	badge_doc = frappe.get_doc("LMS Badge", badge)
+	if not badge_doc.enabled:
+		frappe.throw(_("Badge {0} is disabled.").format(badge_doc.name))
+
+	awarded = []
+	skipped = []
+	evaluated_count = 0
+
+	if badge_doc.event == "Manual Assignment":
+		filters = json.loads(badge_doc.condition or "{}")
+		docs = frappe.get_all(
+			badge_doc.reference_doctype,
+			filters=filters,
+			fields=["name", badge_doc.user_field],
+		)
+		evaluated_count = len(docs)
+		for row in docs:
+			member = row.get(badge_doc.user_field)
+			if not member:
+				continue
+			if badge_doc.grant_only_once and frappe.db.exists(
+				"LMS Badge Assignment", {"badge": badge_doc.name, "member": member}
+			):
+				skipped.append(member)
+				continue
+			assignment = frappe.new_doc("LMS Badge Assignment")
+			assignment.update(
+				{
+					"badge": badge_doc.name,
+					"member": member,
+					"issued_on": frappe.utils.now(),
+				}
+			)
+			assignment.flags.ignore_criteria_validation = True
+			assignment.save(ignore_permissions=True)
+			awarded.append({"member": member, "assignment": assignment.name})
+	else:
+		names = frappe.get_all(badge_doc.reference_doctype, pluck="name")
+		evaluated_count = len(names)
+		for doc_name in names:
+			ref_doc = frappe.get_doc(badge_doc.reference_doctype, doc_name)
+			member = ref_doc.get(badge_doc.user_field)
+			if not member:
+				continue
+			if badge_doc.condition and not eval_condition(ref_doc, badge_doc.condition):
+				continue
+			assignment_name = award_badge_doc(badge_doc, member)
+			if assignment_name:
+				awarded.append({"member": member, "assignment": assignment_name})
+			else:
+				skipped.append(member)
+
+	return {
+		"badge": badge_doc.name,
+		"event": badge_doc.event,
+		"evaluated_count": evaluated_count,
+		"awarded": awarded,
+		"skipped": skipped,
+	}
+
+
+@frappe.whitelist()
+def list_badge_assignments(
+	badge: str | None = None,
+	member: str | None = None,
+	limit: int = 100,
+) -> dict:
+	"""List LMS Badge Assignment records filtered by badge and/or member."""
+	_require_roles(STAFF_ROLES)
+	filters = {}
+	if badge:
+		filters["badge"] = badge
+	if member:
+		filters["member"] = member
+
+	rows = frappe.get_all(
+		"LMS Badge Assignment",
+		filters=filters,
+		fields=["name", "badge", "member", "issued_on", "creation"],
+		order_by="issued_on desc, creation desc",
+		limit_page_length=max(1, min(cint(limit), 500)),
+	)
+	return {"assignments": rows, "count": len(rows)}
+
+
+@frappe.whitelist()
+def revoke_badge_assignment(
+	assignment: str | None = None,
+	badge: str | None = None,
+	member: str | None = None,
+) -> dict:
+	"""Revoke an LMS Badge Assignment by ID or by (badge, member) pair."""
+	_require_roles(ADMIN_ROLES)
+	if assignment:
+		frappe.delete_doc("LMS Badge Assignment", assignment, ignore_permissions=True)
+		return {"revoked": [assignment]}
+
+	if not (badge and member):
+		frappe.throw(_("Provide either assignment or both badge and member."))
+
+	names = frappe.get_all(
+		"LMS Badge Assignment",
+		filters={"badge": badge, "member": member},
+		pluck="name",
+	)
+	for row_name in names:
+		frappe.delete_doc("LMS Badge Assignment", row_name, ignore_permissions=True)
+	return {"revoked": names}
 
 
 @frappe.whitelist()

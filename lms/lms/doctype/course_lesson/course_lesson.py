@@ -394,8 +394,11 @@ def get_next_lesson(course: str, lesson: str):
 
 
 def get_quiz_progress(lesson):
-	lesson_details = frappe.db.get_value("Course Lesson", lesson, ["body", "content"], as_dict=1)
+	lesson_details = frappe.db.get_value("Course Lesson", lesson, ["body", "content", "quiz_id"], as_dict=1)
 	quizzes = []
+
+	if lesson_details.quiz_id:
+		quizzes.append(lesson_details.quiz_id)
 
 	if lesson_details.content:
 		for block in get_editorjs_blocks(lesson_details.content):
@@ -411,9 +414,9 @@ def get_quiz_progress(lesson):
 
 	elif lesson_details.body:
 		macros = find_macros(lesson_details.body)
-		quizzes = [value for name, value in macros if name == "Quiz"]
+		quizzes.extend(value for name, value in macros if name == "Quiz")
 
-	for quiz in quizzes:
+	for quiz in dict.fromkeys(q for q in quizzes if q):
 		passing_percentage = frappe.db.get_value("LMS Quiz", quiz, "passing_percentage")
 		if not frappe.db.exists(
 			"LMS Quiz Submission",

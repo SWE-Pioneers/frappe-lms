@@ -150,6 +150,9 @@ class TestMCPTools(BaseTestUtils):
 
 		# Verify integrity audit reports zero broken or orphan links for this course
 		overview = mcp_tools.get_lms_admin_overview()
+		curr = mcp_tools.get_course_curriculum(c_name)
+		self.assertEqual(curr["course"], c_name)
+		self.assertGreaterEqual(len(curr["chapters"]), 1)
 		self.assertEqual(overview["integrity"]["broken_chapter_refs"], [])
 		self.assertEqual(overview["integrity"]["broken_lesson_refs"], [])
 
@@ -326,6 +329,15 @@ class TestMCPTools(BaseTestUtils):
 		# Second award must skip when grant_only_once=1
 		award_res2 = mcp_tools.award_badge(badge=badge["badge"], members=[self.student.name])
 		self.assertEqual(award_res2["skipped"], [self.student.name])
+		listed = mcp_tools.list_badges()
+		self.assertTrue(any(b["name"] == badge["badge"] and b["assignment_count"] == 1 for b in listed["badges"]))
+		assigned = mcp_tools.list_badge_assignments(badge=badge["badge"], member=self.student.name)
+		self.assertEqual(assigned["count"], 1)
+		updated_badge = mcp_tools.upsert_badge(title="MCP Honor Badge", enabled=1)
+		self.assertEqual(updated_badge["badge"], badge["badge"])
+		revoked = mcp_tools.revoke_badge_assignment(badge=badge["badge"], member=self.student.name)
+		self.assertEqual(len(revoked["revoked"]), 1)
+		self.assertEqual(mcp_tools.list_badge_assignments(badge=badge["badge"])["count"], 0)
 
 		# Coupon validation + creation
 		with self.assertRaises(frappe.ValidationError):
