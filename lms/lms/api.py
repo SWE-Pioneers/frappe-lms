@@ -2948,3 +2948,30 @@ def get_recent_assignment_submissions(
 			for p in frappe.get_all("LMS Program", fields=["name", "title"], order_by="title asc")
 		],
 	}
+
+
+@frappe.whitelist()
+def download_certificate_pdf(
+	certificate: str,
+	template: str | None = None,
+	language: str | None = None,
+	color_space: str = "CMYK",
+):
+	"""Download a printable CMYK certificate PDF in the requested language."""
+	from lms.lms.mcp_tools import _render_certificate_pdf_bytes, _resolve_certificate_template
+
+	doc = frappe.get_doc("LMS Certificate", certificate)
+	is_staff = has_course_instructor_role() or has_moderator_role() or has_evaluator_role()
+	if not is_staff and not (doc.published and doc.member == frappe.session.user):
+		frappe.throw(_("You do not have permission to download this certificate."), frappe.PermissionError)
+
+	print_format = _resolve_certificate_template(doc, template=template, language=language)
+	pdf_bytes, _cs = _render_certificate_pdf_bytes(
+		doc,
+		print_format=print_format,
+		color_space=color_space,
+		language=language,
+	)
+	frappe.local.response.filename = f"{doc.name}.pdf"
+	frappe.local.response.filecontent = pdf_bytes
+	frappe.local.response.type = "pdf"

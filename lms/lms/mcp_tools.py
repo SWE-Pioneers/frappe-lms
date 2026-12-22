@@ -2284,24 +2284,50 @@ def revoke_certificate(certificate: str) -> dict:
 	return {"revoked": certificate}
 
 
-@frappe.whitelist()
-def export_certificate_pdf(
-	certificate: str,
-	template: str | None = None,
-	color_space: str = "RGB",
-) -> dict:
-	"""Render an LMS Certificate to PDF (base64), optionally converting to CMYK via Ghostscript."""
-	_require_roles(STAFF_ROLES)
-	doc = frappe.get_doc("LMS Certificate", certificate)
-	print_format = template or doc.template or get_default_certificate_template()
-	pdf_bytes = frappe.get_print(
-		"LMS Certificate",
-		doc.name,
-		print_format=print_format,
-		as_pdf=True,
-	)
+def _resolve_certificate_template(doc, template: str | None = None, language: str | None = None) -> str:
+	if template:
+		return template
+	if language:
+		lang_code = language.strip().lower()
+		if lang_code.startswith("ar") and frappe.db.exists("Print Format", "شهادة إتمام - عربي (Landscape)"):
+			return "شهادة إتمام - عربي (Landscape)"
+		if lang_code.startswith("en") and frappe.db.exists("Print Format", "Certificate of Completion - EN (Landscape)"):
+			return "Certificate of Completion - EN (Landscape)"
+		matching = frappe.db.get_value(
+			"Print Format",
+			{"doc_type": "LMS Certificate", "default_print_language": lang_code, "disabled": 0},
+			"name",
+		)
+		if matching:
+			return matching
+	return doc.template or get_default_certificate_template()
 
-	requested_cs = (color_space or "RGB").strip().upper()
+
+def _render_certificate_pdf_bytes(
+	doc,
+	print_format: str,
+	color_space: str = "CMYK",
+	language: str | None = None,
+) -> tuple[bytes, str]:
+	import weasyprint
+
+	prev_lang = getattr(frappe.local, "lang", None)
+	try:
+		if language:
+			frappe.local.lang = language.strip().lower()
+		html = frappe.get_print(
+			"LMS Certificate",
+			doc.name,
+			print_format=print_format,
+			as_pdf=False,
+		)
+	finally:
+		if language and prev_lang is not None:
+			frappe.local.lang = prev_lang
+
+	pdf_bytes = weasyprint.HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+
+	requested_cs = (color_space or "CMYK").strip().upper()
 	actual_cs = "RGB"
 	if requested_cs == "CMYK":
 		gs_bin = shutil.which("gs")
@@ -2331,9 +2357,31 @@ def export_certificate_pdf(
 				pdf_bytes = f.read()
 			actual_cs = "CMYK"
 
+	return pdf_bytes, actual_cs
+
+
+@frappe.whitelist()
+def export_certificate_pdf(
+	certificate: str,
+	template: str | None = None,
+	color_space: str = "CMYK",
+	language: str | None = None,
+) -> dict:
+	"""Render an LMS Certificate to printable CMYK PDF (base64) in the requested language."""
+	_require_roles(STAFF_ROLES)
+	doc = frappe.get_doc("LMS Certificate", certificate)
+	print_format = _resolve_certificate_template(doc, template=template, language=language)
+	pdf_bytes, actual_cs = _render_certificate_pdf_bytes(
+		doc,
+		print_format=print_format,
+		color_space=color_space,
+		language=language,
+	)
+
 	return {
 		"certificate": doc.name,
 		"template": print_format,
+		"language": language or frappe.db.get_value("Print Format", print_format, "default_print_language") or "en",
 		"color_space": actual_cs,
 		"filename": f"{doc.name}.pdf",
 		"size_bytes": len(pdf_bytes),
