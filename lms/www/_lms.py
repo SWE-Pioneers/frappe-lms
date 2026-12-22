@@ -85,6 +85,9 @@ def get_meta(app_path, title, favicon):
 			"description": description,
 		}
 
+	if meta.get("image") and str(meta["image"]).startswith("/"):
+		meta["image"] = frappe.utils.get_url(meta["image"])
+
 	return meta
 
 
