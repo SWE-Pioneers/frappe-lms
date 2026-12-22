@@ -1,40 +1,9 @@
 <template>
 	<div
 		v-if="assignment.data"
-		class="h-full"
-		:class="{ 'border rounded-lg overflow-hidden': !showTitle }"
+		class="grid grid-cols-1 md:grid-cols-2 h-full"
+		:class="{ 'border rounded-lg overflow-auto': !showTitle }"
 	>
-		<button
-			v-if="!showTitle"
-			type="button"
-			@click="mobileExpanded = !mobileExpanded"
-			class="flex md:hidden w-full items-center justify-between gap-2 p-4 text-start bg-surface-gray-1 border-b"
-			:class="{ 'border-b-0': !mobileExpanded }"
-		>
-			<div class="flex items-center gap-2 min-w-0">
-				<span class="lucide-file-text size-4 shrink-0 text-ink-gray-6" />
-				<span class="font-semibold text-ink-gray-9 truncate">
-					{{ __('Assignment') }}: {{ assignment.data.title }}
-				</span>
-			</div>
-			<div class="flex items-center gap-2 shrink-0">
-				<Badge
-					v-if="submissionResource.doc?.status"
-					:theme="statusTheme"
-					size="sm"
-				>
-					{{ submissionResource.doc?.status }}
-				</Badge>
-				<span
-					class="lucide-chevron-down size-4 text-ink-gray-6 transition-transform"
-					:class="{ 'rotate-180': mobileExpanded }"
-				/>
-			</div>
-		</button>
-		<div
-			class="grid grid-cols-1 md:grid-cols-2 h-full"
-			:class="{ 'hidden md:grid': !showTitle && !mobileExpanded }"
-		>
 			<div
 				class="border-b md:border-b-0 md:border-e p-4 md:p-5 overflow-y-auto"
 				:class="showTitle ? 'md:h-[calc(100vh-3.2rem)]' : 'h-full'"
@@ -238,7 +207,6 @@
 				</div>
 			</div>
 		</div>
-		</div>
 	</div>
 </template>
 <script setup>
@@ -269,7 +237,6 @@ const comments = ref(null)
 const router = useRouter()
 const user = inject('$user')
 const isDirty = ref(false)
-const mobileExpanded = ref(false)
 
 const props = defineProps({
 	assignmentID: {
