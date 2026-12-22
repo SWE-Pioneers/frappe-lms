@@ -1,9 +1,42 @@
 <template>
-	<DataImport
-		:doctype="route.params.doctype"
-		:importName="route.params.importName"
-		:doctypeMap="doctypeMap"
-	/>
+	<div class="flex flex-col h-full">
+		<div
+			v-if="route.params.doctype"
+			class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b bg-surface-gray-1"
+		>
+			<div class="text-sm text-ink-gray-7">
+				{{ __('Download predefined template with field types, allowed options, and examples:') }}
+			</div>
+			<div class="flex flex-wrap items-center gap-2">
+				<a
+					:href="templateUrl('CSV')"
+					class="inline-flex items-center gap-1.5 rounded border border-outline-gray-2 bg-surface-white px-3 py-1.5 text-sm font-medium text-ink-gray-9 hover:bg-surface-gray-2"
+				>
+					<span class="lucide-download size-3.5" />
+					{{ __('CSV (with Hints)') }}
+				</a>
+				<a
+					:href="templateUrl('XLSX')"
+					class="inline-flex items-center gap-1.5 rounded border border-outline-gray-2 bg-surface-white px-3 py-1.5 text-sm font-medium text-ink-gray-9 hover:bg-surface-gray-2"
+				>
+					<span class="lucide-download size-3.5" />
+					{{ __('Excel (.xlsx)') }}
+				</a>
+				<a
+					:href="templateUrl('ODS')"
+					class="inline-flex items-center gap-1.5 rounded border border-outline-gray-2 bg-surface-white px-3 py-1.5 text-sm font-medium text-ink-gray-9 hover:bg-surface-gray-2"
+				>
+					<span class="lucide-download size-3.5" />
+					{{ __('OpenDocument (.ods)') }}
+				</a>
+			</div>
+		</div>
+		<DataImport
+			:doctype="route.params.doctype"
+			:importName="route.params.importName"
+			:doctypeMap="doctypeMap"
+		/>
+	</div>
 </template>
 <script setup lang="ts">
 import { usePageMeta } from 'frappe-ui'
@@ -24,6 +57,13 @@ onMounted(() => {
 		})
 	}
 })
+
+const templateUrl = (fileType: 'CSV' | 'XLSX' | 'ODS') => {
+	const doctype = String(route.params.doctype || '')
+	return `/api/method/lms.lms.data_import_templates.download_template?doctype=${encodeURIComponent(
+		doctype
+	)}&export_records=blank_template&file_type=${fileType}&with_hints=1`
+}
 
 const doctypeMap = {
 	'LMS Course': {

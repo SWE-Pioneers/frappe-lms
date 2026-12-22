@@ -165,6 +165,7 @@ fixtures = ["Custom Field", "Function", "Industry", "LMS Category"]
 #
 override_whitelisted_methods = {
 	# "frappe.desk.search.get_names_for_mentions": "lms.lms.utils.get_names_for_mentions",
+	"frappe.core.doctype.data_import.data_import.download_template": "lms.lms.data_import_templates.download_template",
 }
 #
 # each overriding function accepts a `data` argument;

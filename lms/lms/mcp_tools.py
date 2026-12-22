@@ -2898,3 +2898,32 @@ def import_students_csv(
 		)
 
 	return _run_csv_import(rows, handle_row, dry_run, atomic)
+
+
+@frappe.whitelist()
+def export_import_template(
+	doctype: str = "LMS Course",
+	file_type: str = "XLSX",
+	export_records: str = "blank_template",
+	with_hints: int | bool = 1,
+) -> dict:
+	"""Generate a predefined CSV, XLSX, or ODS import template with field types, options, and examples."""
+	_require_roles(ADMIN_ROLES)
+	from lms.lms.data_import_templates import download_template
+
+	download_template(
+		doctype=doctype,
+		export_records=export_records,
+		file_type=file_type,
+		with_hints=with_hints,
+	)
+	content = frappe.local.response.filecontent
+	if isinstance(content, str):
+		content = content.encode("utf-8")
+	return {
+		"doctype": doctype,
+		"file_type": file_type.upper(),
+		"filename": frappe.local.response.filename,
+		"size_bytes": len(content),
+		"content_base64": base64.b64encode(content).decode("ascii"),
+	}

@@ -49,3 +49,4 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.import_students_csv(csv_text, create_missing_users=1, send_welcome_email=0, dry_run=0, atomic=1)`
 - `lms.lms.mcp_tools.upsert_meta_tags(meta_type, route, meta_tags)`
 - `lms.lms.mcp_tools.update_lms_config(lms_settings=None, website_settings=None, system_settings=None, enable_currencies=None)`
+- `lms.lms.mcp_tools.export_import_template(doctype="LMS Course", file_type="XLSX", export_records="blank_template", with_hints=1)`
