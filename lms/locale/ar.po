@@ -759,7 +759,7 @@ msgstr "سيظهر الواجب في أسفل الدرس."
 
 #: frontend/src/components/Settings/Badges.vue:169 frontend/src/components/Sidebar/AppSidebar.vue:612 frontend/src/pages/Assignments.vue:315 frontend/src/pages/Assignments.vue:322 lms/www/_lms.py:301
 msgid "Assignments"
-msgstr "تعيينات"
+msgstr "واجبات"
 
 #. ai-translated; needs-native-review
 #: frontend/src/pages/Assignments.vue:310
@@ -10240,3 +10240,18 @@ msgstr "لم يجتز"
 
 msgid "Grading Scale"
 msgstr "سلم التقديرات"
+
+msgid "Recently Submitted"
+msgstr "التسليمات الحديثة"
+
+msgid "All Statuses"
+msgstr "كل الحالات"
+
+msgid "Search student..."
+msgstr "ابحث عن طالب..."
+
+msgid "Paid"
+msgstr "مدفوعة"
+
+msgid "Submitted"
+msgstr "تاريخ التسليم"

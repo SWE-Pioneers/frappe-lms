@@ -1,57 +1,121 @@
 <template>
 	<ListPage
 		:breadcrumbs="breadcrumbs"
-		:title="__('{0} Assignments').format(totalAssignments.data || 0)"
+		:title="
+			activeTab === 'recent'
+				? __('{0} Submissions').format(recentTotal)
+				: __('{0} Assignments').format(totalAssignments.data || 0)
+		"
 		layout="list"
-		:columns="assignmentColumns"
-		:rows="assignments.data || []"
-		:list-options="listOptions"
-		:total-count="totalAssignments.data ?? 0"
-		:loading="assignments.list.loading"
-		:has-next-page="assignments.hasNextPage"
+		:columns="activeTab === 'recent' ? recentColumns : assignmentColumns"
+		:rows="activeTab === 'recent' ? recentRows : assignments.data || []"
+		:list-options="activeTab === 'recent' ? recentListOptions : listOptions"
+		:total-count="activeTab === 'recent' ? recentTotal : totalAssignments.data ?? 0"
+		:loading="activeTab === 'recent' ? recentSubmissions.loading : assignments.list.loading"
+		:has-next-page="activeTab === 'recent' ? false : assignments.hasNextPage"
 		v-model:page-length="pageLength"
-		empty-name="Assignments"
+		:empty-name="activeTab === 'recent' ? 'Submissions' : 'Assignments'"
 		empty-icon="lucide-clipboard-list"
-		@load-more="assignments.next()"
+		@load-more="activeTab === 'assignments' && assignments.next()"
 	>
 		<template #actions>
-			<Button
-				v-if="!readOnlyMode"
-				variant="solid"
-				@click="
-					() => {
-						assignmentID = 'new'
-						showAssignmentForm = true
-					}
-				"
-			>
-				<template #prefix>
-					<span class="lucide-plus size-4" />
-				</template>
-				{{ __('Create') }}
-			</Button>
+			<div class="flex flex-wrap items-center gap-2">
+				<TabButtons
+					:options="[
+						{ label: __('Recently Submitted'), value: 'recent' },
+						{ label: __('Assignments'), value: 'assignments' },
+					]"
+					v-model="activeTab"
+				/>
+				<Button
+					v-if="!readOnlyMode && activeTab === 'assignments'"
+					variant="solid"
+					@click="
+						() => {
+							assignmentID = 'new'
+							showAssignmentForm = true
+						}
+					"
+				>
+					<template #prefix>
+						<span class="lucide-plus size-4" />
+					</template>
+					{{ __('Create') }}
+				</Button>
+			</div>
 		</template>
 
 		<template #filters>
-			<FormControl
-				type="text"
-				v-model="titleFilter"
-				:placeholder="__('Search')"
-				:aria-label="__('Search')"
-			>
-				<template #prefix>
-					<span class="lucide-search size-4 text-ink-gray-5" />
-				</template>
-			</FormControl>
-			<Select
-				v-model="typeFilter"
-				:options="assignmentTypes"
-				:placeholder="__('Type')"
-			/>
+			<template v-if="activeTab === 'recent'">
+				<FormControl
+					type="text"
+					v-model="studentFilter"
+					:placeholder="__('Search student...')"
+					:aria-label="__('Student')"
+				>
+					<template #prefix>
+						<span class="lucide-search size-4 text-ink-gray-5" />
+					</template>
+				</FormControl>
+				<Select
+					v-model="courseFilter"
+					:options="courseOptions"
+					:placeholder="__('Course')"
+				/>
+				<Select
+					v-model="programFilter"
+					:options="programOptions"
+					:placeholder="__('Program')"
+				/>
+				<Select
+					v-model="pricingFilter"
+					:options="pricingOptions"
+					:placeholder="__('Pricing')"
+				/>
+				<Select
+					v-model="statusFilter"
+					:options="statusOptions"
+					:placeholder="__('Status')"
+				/>
+			</template>
+			<template v-else>
+				<FormControl
+					type="text"
+					v-model="titleFilter"
+					:placeholder="__('Search')"
+					:aria-label="__('Search')"
+				>
+					<template #prefix>
+						<span class="lucide-search size-4 text-ink-gray-5" />
+					</template>
+				</FormControl>
+				<Select
+					v-model="typeFilter"
+					:options="assignmentTypes"
+					:placeholder="__('Type')"
+				/>
+			</template>
 		</template>
 
 		<template #cell="{ column, value }">
-			<div v-if="column.key == 'modified'" class="text-sm text-ink-gray-5">
+			<div v-if="column.key == 'status' && activeTab === 'recent'">
+				<Badge
+					:theme="
+						value === 'Pass' ? 'green' : value === 'Fail' ? 'red' : 'blue'
+					"
+				>
+					{{ __(value) }}
+				</Badge>
+			</div>
+			<div v-else-if="column.key == 'pricing_label' && activeTab === 'recent'">
+				<Badge :theme="value === __('Paid') ? 'amber' : 'gray'">
+					{{ value }}
+				</Badge>
+			</div>
+			<div
+				v-else-if="column.key == 'modified' || column.key == 'creation_label'"
+				class="text-sm text-ink-gray-5"
+			>
 				{{ value }}
 			</div>
 			<div v-else>{{ value }}</div>
@@ -59,6 +123,7 @@
 
 		<template #selection-actions="{ unselectAll, selections }">
 			<Button
+				v-if="activeTab === 'assignments'"
 				variant="ghost"
 				:label="__('Delete')"
 				@click="deleteAssignment(selections, unselectAll)"
@@ -76,10 +141,12 @@
 </template>
 <script setup>
 import {
+	Badge,
 	Button,
 	createListResource,
 	createResource,
 	FormControl,
+	TabButtons,
 	toast,
 	usePageMeta,
 } from 'frappe-ui'
@@ -89,11 +156,18 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { sessionStore } from '../stores/session'
 import AssignmentForm from '@/components/Modals/AssignmentForm.vue'
+import { timeAgo } from '@/utils'
 
 const user = inject('$user')
 const dayjs = inject('$dayjs')
+const activeTab = ref('recent')
 const titleFilter = ref('')
 const typeFilter = ref('')
+const studentFilter = ref('')
+const courseFilter = ref('')
+const programFilter = ref('')
+const pricingFilter = ref('')
+const statusFilter = ref('')
 const showAssignmentForm = ref(false)
 const assignmentID = ref('new')
 const { brand } = sessionStore()
@@ -106,12 +180,118 @@ onMounted(() => {
 		router.push({ name: 'Courses' })
 	}
 	if (route.query.new === 'true') {
+		activeTab.value = 'assignments'
 		assignmentID.value = 'new'
 		showAssignmentForm.value = true
 	}
-	titleFilter.value = router.currentRoute.value.query.title
-	typeFilter.value = router.currentRoute.value.query.type
+	if (route.query.tab === 'assignments') {
+		activeTab.value = 'assignments'
+	}
+	titleFilter.value = router.currentRoute.value.query.title || ''
+	typeFilter.value = router.currentRoute.value.query.type || ''
 })
+
+const recentSubmissions = createResource({
+	url: 'lms.lms.api.get_recent_assignment_submissions',
+	makeParams() {
+		return {
+			student: studentFilter.value || undefined,
+			course: courseFilter.value || undefined,
+			program: programFilter.value || undefined,
+			pricing: pricingFilter.value || undefined,
+			status: statusFilter.value || undefined,
+			limit: 100,
+		}
+	},
+	auto: true,
+})
+
+watch([studentFilter, courseFilter, programFilter, pricingFilter, statusFilter], () => {
+	recentSubmissions.reload()
+})
+
+const recentRows = computed(() =>
+	(recentSubmissions.data?.submissions || []).map((row) => ({
+		...row,
+		member_label: row.member_name || row.member,
+		creation_label: timeAgo(row.creation),
+	}))
+)
+const recentTotal = computed(() => recentSubmissions.data?.total || 0)
+
+const courseOptions = computed(() => [
+	{ label: __('All Courses'), value: '' },
+	...(recentSubmissions.data?.courses || []),
+])
+
+const programOptions = computed(() => [
+	{ label: __('All Programs'), value: '' },
+	...(recentSubmissions.data?.programs || []),
+])
+
+const pricingOptions = computed(() => [
+	{ label: __('Pricing'), value: '' },
+	{ label: __('Paid'), value: 'paid' },
+	{ label: __('Free'), value: 'free' },
+])
+
+const statusOptions = computed(() => [
+	{ label: __('All Statuses'), value: '' },
+	{ label: __('Not Graded'), value: 'Not Graded' },
+	{ label: __('Pass'), value: 'Pass' },
+	{ label: __('Fail'), value: 'Fail' },
+])
+
+const recentListOptions = computed(() => ({
+	showTooltip: false,
+	selectable: false,
+	onRowClick: (row) => {
+		router.push({
+			name: 'AssignmentSubmission',
+			params: {
+				assignmentID: row.assignment,
+				submissionName: row.name,
+			},
+		})
+	},
+}))
+
+const recentColumns = computed(() => [
+	{
+		label: __('Student'),
+		key: 'member_label',
+		width: 1,
+		icon: 'lucide-user',
+	},
+	{
+		label: __('Assignment'),
+		key: 'assignment_title',
+		width: 1.5,
+		icon: 'lucide-file-text',
+	},
+	{
+		label: __('Course'),
+		key: 'course_title',
+		width: 1,
+		icon: 'lucide-book-open',
+	},
+	{
+		label: __('Pricing'),
+		key: 'pricing_label',
+		width: 0.7,
+	},
+	{
+		label: __('Status'),
+		key: 'status',
+		width: 0.8,
+	},
+	{
+		label: __('Submitted'),
+		key: 'creation_label',
+		width: 0.8,
+		align: 'right',
+	},
+])
 
 watch([titleFilter, typeFilter], () => {
 	router.push({
@@ -164,8 +344,6 @@ const assignments = createListResource({
 const pageLength = computed({
 	get: () => assignments.pageLength,
 	set: (value) => {
-		// reload() ignores a new pageLength while start > 0: it refetches the
-		// already loaded rows instead, so paging must be reset for it to apply.
 		assignments.update({ pageLength: value, start: 0 })
 		assignments.reload()
 	},
@@ -208,42 +386,48 @@ const assignmentColumns = computed(() => {
 			key: 'type',
 			width: 1,
 			align: 'left',
-			icon: 'lucide-tag',
 		},
 		{
-			label: __('Updated On'),
+			label: __('Modified'),
 			key: 'modified',
 			width: 1,
 			align: 'right',
-			icon: 'lucide-clock',
 		},
 	]
 })
 
-const assignmentTypes = computed(() => {
-	let types = [' ', 'Document', 'Image', 'PDF', 'URL', 'Text']
-	return types.map((type) => {
-		return {
-			label: __(type),
-			value: type,
-		}
-	})
-})
-
 const deleteAssignment = (selections, unselectAll) => {
-	Array.from(selections).forEach(async (assignmentName) => {
-		await assignments.delete.submit(assignmentName)
+	let selected = Array.from(selections)
+	selected.forEach((name) => {
+		assignments.delete.submit(name, {
+			onSuccess() {
+				reloadAssignments()
+				unselectAll()
+				toast.success(__('Assignments deleted successfully.'))
+			},
+		})
 	})
-	unselectAll()
-	toast.success(__('Assignments deleted successfully'))
 }
 
-const breadcrumbs = computed(() => [
-	{
-		label: __('Assignments'),
-		route: { name: 'Assignments' },
-	},
-])
+const assignmentTypes = computed(() => {
+	return [
+		{ label: '', value: '' },
+		{ label: 'Document', value: 'Document' },
+		{ label: 'PDF', value: 'PDF' },
+		{ label: 'URL', value: 'URL' },
+		{ label: 'Image', value: 'Image' },
+		{ label: 'Text', value: 'Text' },
+	]
+})
+
+const breadcrumbs = computed(() => {
+	return [
+		{
+			label: __('Assignments'),
+			route: { name: 'Assignments' },
+		},
+	]
+})
 
 usePageMeta(() => {
 	return {

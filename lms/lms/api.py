@@ -2853,3 +2853,98 @@ def export_course_as_zip(course_name: str):
 def import_course_from_zip(zip_file_path: str):
 	frappe.only_for(["Moderator", "Course Creator"])
 	return import_course_zip(zip_file_path)
+
+
+@frappe.whitelist()
+def get_recent_assignment_submissions(
+	student: str | None = None,
+	course: str | None = None,
+	program: str | None = None,
+	pricing: str | None = None,
+	status: str | None = None,
+	limit: int = 50,
+	start: int = 0,
+):
+	if not (has_course_instructor_role() or has_moderator_role() or has_evaluator_role()):
+		frappe.throw(_("You do not have permission to view assignment submissions."), frappe.PermissionError)
+
+	limit = max(1, min(cint(limit) or 50, 200))
+	start = max(0, cint(start))
+
+	program_courses = None
+	if program:
+		program_courses = set(
+			frappe.get_all("LMS Program Course", filters={"parent": program}, pluck="course")
+		)
+
+	all_rows = frappe.get_all(
+		"LMS Assignment Submission",
+		fields=[
+			"name",
+			"assignment",
+			"assignment_title",
+			"course",
+			"member",
+			"member_name",
+			"type",
+			"status",
+			"creation",
+			"modified",
+		],
+		order_by="creation desc",
+		limit_page_length=500,
+	)
+
+	asg_courses = {
+		r.name: r.course
+		for r in frappe.get_all("LMS Assignment", fields=["name", "course"], limit_page_length=500)
+	}
+	course_info = {
+		c.name: c
+		for c in frappe.get_all(
+			"LMS Course",
+			fields=["name", "title", "paid_course"],
+			limit_page_length=500,
+		)
+	}
+
+	student_q = (student or "").strip().lower()
+	filtered = []
+	for row in all_rows:
+		resolved_course = row.course or asg_courses.get(row.assignment)
+		c_meta = course_info.get(resolved_course) or {}
+		paid = int(bool(c_meta.get("paid_course")))
+
+		if student_q:
+			member_str = f"{row.member or ''} {row.member_name or ''}".lower()
+			if student_q not in member_str:
+				continue
+		if course and resolved_course != course:
+			continue
+		if program_courses is not None and resolved_course not in program_courses:
+			continue
+		if pricing == "paid" and paid != 1:
+			continue
+		if pricing == "free" and paid != 0:
+			continue
+		if status and row.status != status:
+			continue
+
+		row["course"] = resolved_course
+		row["course_title"] = c_meta.get("title") or resolved_course or ""
+		row["paid_course"] = paid
+		row["pricing_label"] = _("Paid") if paid else _("Free")
+		filtered.append(row)
+
+	return {
+		"submissions": filtered[start : start + limit],
+		"total": len(filtered),
+		"courses": [
+			{"label": c.title, "value": c.name}
+			for c in sorted(course_info.values(), key=lambda x: (x.title or "").lower())
+		],
+		"programs": [
+			{"label": p.title or p.name, "value": p.name}
+			for p in frappe.get_all("LMS Program", fields=["name", "title"], order_by="title asc")
+		],
+	}
