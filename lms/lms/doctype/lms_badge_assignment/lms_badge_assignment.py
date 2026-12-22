@@ -36,6 +36,9 @@ class LMSBadgeAssignment(Document):
 			)
 
 	def validate_badge_criteria(self):
+		if self.flags.ignore_criteria_validation:
+			return
+
 		badge_details = frappe.db.get_value(
 			"LMS Badge", self.badge, ["reference_doctype", "user_field", "condition", "enabled"], as_dict=True
 		)
@@ -44,11 +47,14 @@ class LMSBadgeAssignment(Document):
 			return
 
 		if badge_details.reference_doctype and badge_details.user_field and badge_details.condition:
-			user_fieldname = frappe.db.get_value(
-				"DocField",
-				{"parent": badge_details.reference_doctype, "fieldname": badge_details.user_field},
-				"fieldname",
-			)
+			if badge_details.user_field in ("owner", "modified_by"):
+				user_fieldname = badge_details.user_field
+			else:
+				user_fieldname = frappe.db.get_value(
+					"DocField",
+					{"parent": badge_details.reference_doctype, "fieldname": badge_details.user_field},
+					"fieldname",
+				)
 
 			documents = frappe.get_all(
 				badge_details.reference_doctype,
