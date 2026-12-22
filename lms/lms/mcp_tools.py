@@ -1500,6 +1500,10 @@ def upsert_quiz(
 		if lesson and _as_bool(attach_to_lesson, 1):
 			l_doc = frappe.get_doc("Course Lesson", lesson)
 			l_doc.quiz_id = quiz_doc.name
+			l_doc.content = _build_editorjs_content(
+				blocks=get_editorjs_blocks(l_doc.content),
+				quiz=quiz_doc.name,
+			)
 			l_doc.save(ignore_permissions=True)
 
 		return {
@@ -1570,6 +1574,50 @@ def upsert_assignment(
 		"type": doc.type,
 		"course": doc.course,
 	}
+
+
+@frappe.whitelist()
+def list_assignment_submissions(
+	assignment: str | None = None,
+	course: str | None = None,
+	member: str | None = None,
+	status: str | None = None,
+	limit: int = 100,
+) -> dict:
+	"""List LMS Assignment Submission records for staff review and grading."""
+	_require_roles(STAFF_ROLES)
+	filters = {}
+	if assignment:
+		filters["assignment"] = assignment
+	if course:
+		filters["course"] = course
+	if member:
+		filters["member"] = member
+	if status:
+		filters["status"] = status
+
+	rows = frappe.get_all(
+		"LMS Assignment Submission",
+		filters=filters,
+		fields=[
+			"name",
+			"assignment",
+			"assignment_title",
+			"course",
+			"member",
+			"member_name",
+			"type",
+			"status",
+			"answer",
+			"assignment_attachment",
+			"comments",
+			"creation",
+			"modified",
+		],
+		order_by="creation desc",
+		limit_page_length=max(1, min(cint(limit), 500)),
+	)
+	return {"submissions": rows, "count": len(rows)}
 
 
 @frappe.whitelist()

@@ -108,6 +108,21 @@
 								v-if="!zenModeEnabled"
 								class="flex items-center gap-x-2 mt-2 md:mt-0"
 							>
+								<Button
+									v-if="
+										lesson.data.membership &&
+										!lesson.data.progress &&
+										completedLesson !== lesson.data.name
+									"
+									variant="subtle"
+									:loading="manualProgressLoading"
+									@click="manualMarkProgress()"
+								>
+									<template #prefix>
+										<span class="lucide-check-circle-2 size-4" />
+									</template>
+									<span>{{ __('Mark as Complete') }}</span>
+								</Button>
 								<Tooltip v-if="canGoZen()" :text="__('Zen Mode')">
 									<Button @click="goFullScreen()" :label="__('Zen Mode')">
 										<template #icon>
@@ -142,6 +157,21 @@
 								v-if="zenModeEnabled"
 								class="flex items-center gap-x-2 mt-2 md:mt-0"
 							>
+								<Button
+									v-if="
+										lesson.data.membership &&
+										!lesson.data.progress &&
+										completedLesson !== lesson.data.name
+									"
+									variant="subtle"
+									:loading="manualProgressLoading"
+									@click="manualMarkProgress()"
+								>
+									<template #prefix>
+										<span class="lucide-check-circle-2 size-4" />
+									</template>
+									<span>{{ __('Mark as Complete') }}</span>
+								</Button>
 								<Button
 									@click="showDiscussionsInZenMode()"
 									:label="__('Toggle discussions')"
@@ -230,6 +260,11 @@
 							class="ProseMirror prose prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2 prose-sm max-w-none !whitespace-normal mt-8"
 						>
 							<div id="editor"></div>
+							<QuizBlock
+								v-if="lesson.data.quiz_id && !hasQuizBlockInContent"
+								:quiz="lesson.data.quiz_id"
+								class="mt-8"
+							/>
 						</div>
 						<div
 							v-else
@@ -303,8 +338,8 @@ import {
 	createResource,
 	TabButtons,
 	Tooltip,
-	usePageMeta,
 	toast,
+	usePageMeta,
 } from 'frappe-ui'
 import {
 	computed,
@@ -333,6 +368,7 @@ import {
 } from '@/utils/lessonProgress'
 import EditorJS from '@editorjs/editorjs'
 import LessonContent from '@/components/LessonContent.vue'
+import QuizBlock from '@/components/QuizBlock.vue'
 import CourseInstructors from '@/components/CourseInstructors.vue'
 import ProgressBar from '@/components/ProgressBar.vue'
 import Discussions from '@/components/Discussions.vue'
@@ -544,6 +580,45 @@ const markProgress = () => {
 	)
 }
 
+const hasQuizBlockInContent = computed(() => {
+	if (!lesson.data?.content) return false
+	try {
+		const parsed = JSON.parse(lesson.data.content)
+		return (parsed?.blocks || []).some((b) => b?.type === 'quiz')
+	} catch {
+		return false
+	}
+})
+
+const manualProgressLoading = ref(false)
+const manualMarkProgress = async () => {
+	if (manualProgressLoading.value || !lesson.data?.membership) return
+	manualProgressLoading.value = true
+	try {
+		const data = await call(
+			'lms.lms.doctype.course_lesson.course_lesson.save_progress',
+			{
+				lesson: lesson.data.name,
+				course: props.courseName,
+			}
+		)
+		lessonProgress.value = data
+		await lesson.reload()
+		if (lesson.data?.progress) {
+			completedLesson.value = lesson.data.name
+			toast.success(__('Lesson marked as complete.'))
+		} else {
+			toast.warning(
+				__('Please complete the required quiz and homework first.')
+			)
+		}
+	} catch (err) {
+		toast.error(err?.messages?.[0] || __('Could not mark lesson complete.'))
+	} finally {
+		manualProgressLoading.value = false
+	}
+}
+
 const progress = createResource({
 	url: 'lms.lms.doctype.course_lesson.course_lesson.save_progress',
 	makeParams() {
@@ -554,7 +629,9 @@ const progress = createResource({
 	},
 	onSuccess(data) {
 		lessonProgress.value = data
-		completedLesson.value = lesson.data?.name
+		if (lesson.data?.progress) {
+			completedLesson.value = lesson.data?.name
+		}
 	},
 })
 

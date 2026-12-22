@@ -18,6 +18,7 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.upsert_quiz(title, questions=None, course=None, lesson=None, passing_percentage=70, max_attempts=0, duration=None, show_answers=1, show_submission_history=1, shuffle_questions=0, limit_questions_to=0, enable_negative_marking=0, marks_to_cut=0, attach_to_lesson=1, replace_questions=0, name=None)`
   - Each `questions` entry accepts `{question, type: "Choices"|"User Input"|"Open Ended", marks, options: [{text, is_correct, explanation}], possibilities: [...]}`.
 - `lms.lms.mcp_tools.upsert_assignment(title, question, type="Text", course=None, lesson=None, grade_assignment=0, show_answer=0, answer=None, attach_to_lesson=1, name=None)`
+- `lms.lms.mcp_tools.list_assignment_submissions(assignment=None, course=None, member=None, status=None, limit=100)`
 - `lms.lms.mcp_tools.grade_assignment_submission(submission, status, comments=None)`
 - `lms.lms.mcp_tools.upsert_programming_exercise(title, problem_statement, language="Python", test_cases=None, name=None)`
 - `lms.lms.mcp_tools.list_badges(enabled=None, event=None, reference_doctype=None)`
