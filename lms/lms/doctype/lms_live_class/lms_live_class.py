@@ -14,7 +14,8 @@ from lms.lms.doctype.lms_batch.lms_batch import authenticate
 
 class LMSLiveClass(Document):
 	def after_insert(self):
-		self.create_calendar_event()
+		if not self.flags.skip_calendar_event:
+			self.create_calendar_event()
 
 	def on_update(self):
 		if not self.event:
