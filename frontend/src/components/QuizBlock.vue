@@ -1,10 +1,11 @@
 <template>
-	<div class="border md:border-0 rounded-lg overflow-hidden">
+	<div :class="{ 'border rounded-lg overflow-hidden': isMobile }">
 		<button
+			v-if="isMobile"
 			type="button"
-			@click="mobileExpanded = !mobileExpanded"
-			class="flex md:hidden w-full items-center justify-between gap-2 p-4 text-start bg-surface-gray-1"
-			:class="{ 'border-b': mobileExpanded }"
+			@click="isOpen = !isOpen"
+			class="flex w-full items-center justify-between gap-2 p-4 text-start bg-surface-gray-1"
+			:class="{ 'border-b': isOpen }"
 		>
 			<div class="flex items-center gap-2 min-w-0">
 				<span class="lucide-circle-help size-4 shrink-0 text-ink-gray-6" />
@@ -13,11 +14,11 @@
 				</span>
 			</div>
 			<span
-				class="lucide-chevron-down size-4 shrink-0 text-ink-gray-6 transition-transform"
-				:class="{ 'rotate-180': mobileExpanded }"
+				class="lucide-chevron-down size-4 shrink-0 text-ink-gray-6 transition-transform duration-200"
+				:class="{ 'rotate-180': isOpen }"
 			/>
 		</button>
-		<div :class="{ 'hidden md:block p-0': !mobileExpanded, 'p-3 md:p-0': mobileExpanded }">
+		<div v-show="!isMobile || isOpen" :class="{ 'p-3': isMobile && isOpen }">
 			<Quiz v-if="user.data" :quizName="quiz"></Quiz>
 			<div v-else class="border rounded-md text-center py-20">
 				<div>
@@ -33,12 +34,19 @@
 	</div>
 </template>
 <script setup>
-import { inject, ref } from 'vue'
+import { inject, ref, watch } from 'vue'
 import { Button } from 'frappe-ui'
 import Quiz from '@/components/Quiz.vue'
+import { useScreenSize } from '@/utils/composables'
 
 const user = inject('$user')
-const mobileExpanded = ref(false)
+const { isMobile } = useScreenSize()
+const isOpen = ref(!isMobile.value)
+
+watch(isMobile, (mobile) => {
+	isOpen.value = !mobile
+})
+
 const props = defineProps({
 	quiz: {
 		type: String,
