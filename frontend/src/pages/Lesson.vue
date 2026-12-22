@@ -595,15 +595,8 @@ const manualMarkProgress = async () => {
 	if (manualProgressLoading.value || !lesson.data?.membership) return
 	manualProgressLoading.value = true
 	try {
-		const data = await call(
-			'lms.lms.doctype.course_lesson.course_lesson.save_progress',
-			{
-				lesson: lesson.data.name,
-				course: props.courseName,
-			}
-		)
-		lessonProgress.value = data
-		await lesson.reload()
+		await progress.fetch()
+		await lesson.fetch()
 		if (lesson.data?.progress) {
 			completedLesson.value = lesson.data.name
 			toast.success(__('Lesson marked as complete.'))

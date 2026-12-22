@@ -10210,3 +10210,15 @@ msgstr "طريقة الدفع"
 
 msgid "Please choose a payment method."
 msgstr "الرجاء اختيار طريقة الدفع."
+
+msgid "Mark as Complete"
+msgstr "تحديد كمكتمل"
+
+msgid "Lesson marked as complete."
+msgstr "تم تحديد الدرس كمكتمل."
+
+msgid "Please complete the required quiz and homework first."
+msgstr "يرجى إكمال الاختبار والواجب المطلوبين أولاً."
+
+msgid "Could not mark lesson complete."
+msgstr "تعذر تحديد الدرس كمكتمل."
