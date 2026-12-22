@@ -30,8 +30,12 @@ const { settings } = useSettings()
 // route component resolves — which re-mounts <router-view> while the old page is
 // still showing, flashing it back into view. A route-driven computed changes in
 // the same tick as the route, so the swap and the page change happen together.
+const isEmbedded =
+	typeof window !== 'undefined' &&
+	(window.self !== window.top ||
+		new URLSearchParams(window.location.search).has('fromLesson'))
 const noSidebar = computed(
-	() => Boolean(route.query.fromLesson) || route.path === '/persona'
+	() => Boolean(route.query.fromLesson) || route.path === '/persona' || isEmbedded
 )
 
 const Layout = computed(() => {

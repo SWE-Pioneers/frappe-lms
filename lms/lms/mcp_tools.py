@@ -439,6 +439,13 @@ def _build_editorjs_content(
 			{"id": frappe.generate_hash(length=8), "type": "assignment", "data": {"assignment": assignment}}
 		)
 
+	for b in doc_blocks:
+		if b.get("type") == "list" and isinstance((b.get("data") or {}).get("items"), list):
+			b["data"]["items"] = [
+				{"content": item, "items": []} if isinstance(item, str) else item
+				for item in b["data"]["items"]
+			]
+
 	return sanitize_editorjs(json.dumps(payload, ensure_ascii=False))
 
 
