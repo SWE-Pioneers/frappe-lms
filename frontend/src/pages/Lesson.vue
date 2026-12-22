@@ -596,10 +596,29 @@ const manualMarkProgress = async () => {
 	manualProgressLoading.value = true
 	try {
 		await progress.fetch()
+		const status = await call(
+			'lms.lms.doctype.course_lesson.course_lesson.get_lesson_completion_status',
+			{
+				lesson: lesson.data.name,
+				course: props.courseName,
+			}
+		)
 		await lesson.fetch()
-		if (lesson.data?.progress) {
+		if (status?.completed || lesson.data?.progress) {
 			completedLesson.value = lesson.data.name
 			toast.success(__('Lesson marked as complete.'))
+		} else if (!status?.quiz_completed && !status?.assignment_completed) {
+			toast.warning(
+				__('Please pass the quiz and submit the homework first.')
+			)
+		} else if (!status?.quiz_completed) {
+			toast.warning(
+				__('Please pass the lesson quiz first.')
+			)
+		} else if (!status?.assignment_completed) {
+			toast.warning(
+				__('Please submit the lesson homework first.')
+			)
 		} else {
 			toast.warning(
 				__('Please complete the required quiz and homework first.')

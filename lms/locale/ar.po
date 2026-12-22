@@ -10222,3 +10222,12 @@ msgstr "يرجى إكمال الاختبار والواجب المطلوبين �
 
 msgid "Could not mark lesson complete."
 msgstr "تعذر تحديد الدرس كمكتمل."
+
+msgid "Please pass the quiz and submit the homework first."
+msgstr "يرجى اجتياز الاختبار وتسليم الواجب أولاً."
+
+msgid "Please pass the lesson quiz first."
+msgstr "يرجى اجتياز اختبار الدرس أولاً (بنسبة النجاح المطلوبة)."
+
+msgid "Please submit the lesson homework first."
+msgstr "يرجى تسليم واجب الدرس أولاً."

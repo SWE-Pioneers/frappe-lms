@@ -255,6 +255,40 @@ def apply_enforcement_flags(quiz_done: bool, assignment_done: bool, settings: di
 
 
 @frappe.whitelist()
+def get_lesson_completion_status(lesson: str, course: str) -> dict:
+	"""Return whether quiz and assignment requirements are satisfied for a lesson."""
+	membership = frappe.db.exists("LMS Enrollment", {"course": course, "member": frappe.session.user})
+	if not membership:
+		return {"completed": False, "quiz_completed": False, "assignment_completed": False}
+
+	settings = (
+		frappe.get_cached_value(
+			"LMS Settings",
+			None,
+			["enforce_quiz_completion", "enforce_assignment_completion"],
+			as_dict=True,
+		)
+		or {}
+	)
+	quiz_completed, assignment_completed = apply_enforcement_flags(
+		quiz_done=get_quiz_progress(lesson),
+		assignment_done=get_assignment_progress(lesson),
+		settings=settings,
+	)
+	completed = bool(
+		frappe.db.exists(
+			"LMS Course Progress",
+			{"lesson": lesson, "member": frappe.session.user, "status": "Complete"},
+		)
+	)
+	return {
+		"completed": completed,
+		"quiz_completed": bool(quiz_completed),
+		"assignment_completed": bool(assignment_completed),
+	}
+
+
+@frappe.whitelist()
 def save_progress(lesson: str, course: str, scorm_details: dict = None):
 	"""
 	Note: Pass the argument scorm_details as a dict if it is SCORM related save_progress
