@@ -26,7 +26,7 @@ See `skill://lms/lms-assistant/REFERENCE.md` for full parameters and examples:
 - **Media Upload:** `upload_lms_media`
 - **Curriculum:** `upsert_course`, `upsert_chapter_lessons`, `upsert_lesson`, `reorder_curriculum`
 - **Programs & Batches:** `upsert_program`, `upsert_batch`, `upsert_live_class`
-- **Assessments & Credentials:** `upsert_quiz`, `upsert_assignment`, `list_assignment_submissions`, `grade_assignment_submission`, `upsert_programming_exercise`, `list_badges`, `upsert_badge`, `award_badge`, `evaluate_badge`, `list_badge_assignments`, `revoke_badge_assignment`, `issue_certificate`
+- **Assessments & Credentials:** `upsert_quiz`, `upsert_assignment`, `list_assignment_submissions`, `grade_assignment_submission`, `upsert_programming_exercise`, `list_badges`, `upsert_badge`, `award_badge`, `evaluate_badge`, `list_badge_assignments`, `revoke_badge_assignment`, `list_certificate_templates`, `upsert_certificate_template`, `issue_certificate`
 - **Commerce & Students:** `upsert_coupon`, `enroll_students`
 - **CSV Imports:** `import_courses_csv`, `import_batches_csv`, `import_students_csv`
 - **SEO & Site Settings:** `upsert_meta_tags`, `update_lms_config`

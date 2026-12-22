@@ -2117,6 +2117,75 @@ def enroll_students(
 
 
 @frappe.whitelist()
+def list_certificate_templates(include_disabled: int | bool = 0) -> dict:
+	"""List Print Format templates available for LMS Certificate."""
+	_require_roles(STAFF_ROLES)
+	filters = {"doc_type": "LMS Certificate"}
+	if not _as_bool(include_disabled, 0):
+		filters["disabled"] = 0
+	rows = frappe.get_all(
+		"Print Format",
+		filters=filters,
+		fields=[
+			"name",
+			"standard",
+			"disabled",
+			"default_print_language",
+			"print_format_type",
+			"modified",
+		],
+		order_by="modified desc",
+	)
+	return {"templates": rows, "count": len(rows)}
+
+
+@frappe.whitelist()
+def upsert_certificate_template(
+	name: str,
+	html: str,
+	css: str | None = None,
+	default_print_language: str = "ar",
+	disabled: int | bool = 0,
+) -> dict:
+	"""Create or update a custom Jinja Print Format template for LMS Certificate."""
+	_require_roles(ADMIN_ROLES)
+	template_name = str(name or "").strip()
+	if not template_name:
+		frappe.throw(_("Template name is required."))
+	if not html or not str(html).strip():
+		frappe.throw(_("Template HTML is required."))
+
+	if frappe.db.exists("Print Format", template_name):
+		doc = frappe.get_doc("Print Format", template_name)
+		if doc.standard == "Yes":
+			frappe.throw(_("Cannot overwrite standard Print Format '{0}'. Choose a custom name.").format(template_name))
+	else:
+		doc = frappe.new_doc("Print Format")
+		doc.name = template_name
+
+	doc.update(
+		{
+			"doc_type": "LMS Certificate",
+			"module": "LMS",
+			"standard": "No",
+			"custom_format": 1,
+			"print_format_type": "Jinja",
+			"default_print_language": default_print_language or "ar",
+			"disabled": _as_bool(disabled, 0),
+			"html": html,
+			**({"css": css} if css is not None else {}),
+		}
+	)
+	doc.save(ignore_permissions=True)
+	return {
+		"template": doc.name,
+		"doc_type": doc.doc_type,
+		"default_print_language": doc.default_print_language,
+		"disabled": doc.disabled,
+	}
+
+
+@frappe.whitelist()
 def issue_certificate(
 	member: str,
 	issue_date: str | None = None,

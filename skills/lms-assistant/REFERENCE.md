@@ -27,6 +27,8 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.evaluate_badge(badge)`
 - `lms.lms.mcp_tools.list_badge_assignments(badge=None, member=None, limit=100)`
 - `lms.lms.mcp_tools.revoke_badge_assignment(assignment=None, badge=None, member=None)`
+- `lms.lms.mcp_tools.list_certificate_templates(include_disabled=0)`
+- `lms.lms.mcp_tools.upsert_certificate_template(name, html, css=None, default_print_language="ar", disabled=0)`
 - `lms.lms.mcp_tools.issue_certificate(member, issue_date=None, template=None, course=None, batch_name=None, expiry_date=None, published=1)`
 
 ## 4. Coupons, Students, Media, CSVs, SEO & Config
