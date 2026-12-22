@@ -10231,3 +10231,12 @@ msgstr "يرجى اجتياز اختبار الدرس أولاً (بنسبة ا�
 
 msgid "Please submit the lesson homework first."
 msgstr "يرجى تسليم واجب الدرس أولاً."
+
+msgid "Passing Mark"
+msgstr "درجة النجاح"
+
+msgid "Not Passed"
+msgstr "لم يجتز"
+
+msgid "Grading Scale"
+msgstr "سلم التقديرات"

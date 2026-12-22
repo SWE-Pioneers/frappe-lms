@@ -53,6 +53,9 @@
 						).format(quiz.data.passing_percentage)
 					}}
 				</li>
+				<li>
+					{{ __('Grading Scale') }}: A (90%+) · B (80–89%) · C (70–79%) · D (60–69%) · F (&lt;60%)
+				</li>
 				<li v-if="quiz.data.max_attempts">
 					{{
 						__('You can attempt this quiz {0}.').format(
@@ -370,16 +373,46 @@
 					)
 				}}
 			</div>
-			<div v-else class="text-ink-gray-7">
-				{{
-					__(
-						'You got {0}% correct answers with a score of {1} out of {2}'
-					).format(
-						Math.ceil(quizSubmission.data.percentage),
-						quizSubmission.data.score,
-						quizSubmission.data.score_out_of
-					)
-				}}
+			<div v-else class="space-y-3 text-ink-gray-7">
+				<div>
+					{{
+						__(
+							'You got {0}% correct answers with a score of {1} out of {2}'
+						).format(
+							Math.ceil(quizSubmission.data.percentage),
+							quizSubmission.data.score,
+							quizSubmission.data.score_out_of
+						)
+					}}
+				</div>
+				<div class="flex flex-wrap items-center justify-center gap-2 text-sm">
+					<Badge
+						:theme="
+							Math.ceil(quizSubmission.data.percentage) >=
+							(quiz.data.passing_percentage || 0)
+								? 'green'
+								: 'red'
+						"
+						size="lg"
+					>
+						{{
+							Math.ceil(quizSubmission.data.percentage) >=
+							(quiz.data.passing_percentage || 0)
+								? __('Passed')
+								: __('Not Passed')
+						}}
+					</Badge>
+					<Badge theme="blue" size="lg">
+						{{ __('Grade') }}:
+						{{ getLetterGrade(Math.ceil(quizSubmission.data.percentage)) }}
+					</Badge>
+					<Badge v-if="quiz.data.passing_percentage" theme="gray" size="lg">
+						{{ __('Passing Mark') }}: {{ quiz.data.passing_percentage }}%
+					</Badge>
+				</div>
+				<div class="text-xs text-ink-gray-5">
+					{{ __('Grading Scale') }}: A (90%+) · B (80–89%) · C (70–79%) · D (60–69%) · F (&lt;60%)
+				</div>
 			</div>
 			<div class="flex items-center justify-center gap-x-2">
 				<Button
@@ -682,6 +715,14 @@ watch(
 		}
 	}
 )
+
+const getLetterGrade = (pct) => {
+	if (pct >= 90) return 'A'
+	if (pct >= 80) return 'B'
+	if (pct >= 70) return 'C'
+	if (pct >= 60) return 'D'
+	return 'F'
+}
 
 const quizSubmission = createResource({
 	url: 'lms.lms.doctype.lms_quiz.lms_quiz.submit_quiz',

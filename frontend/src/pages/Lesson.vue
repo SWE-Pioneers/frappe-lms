@@ -603,8 +603,8 @@ const manualMarkProgress = async () => {
 				course: props.courseName,
 			}
 		)
-		await lesson.fetch()
 		if (status?.completed || lesson.data?.progress) {
+			lesson.data.progress = true
 			completedLesson.value = lesson.data.name
 			toast.success(__('Lesson marked as complete.'))
 		} else if (!status?.quiz_completed && !status?.assignment_completed) {
