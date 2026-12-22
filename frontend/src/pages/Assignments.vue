@@ -252,6 +252,7 @@ const recentListOptions = computed(() => ({
 				assignmentID: row.assignment,
 				submissionName: row.name,
 			},
+			query: { recent: '1' },
 		})
 	},
 }))
