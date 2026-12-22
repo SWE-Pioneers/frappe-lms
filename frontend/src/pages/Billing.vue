@@ -188,19 +188,19 @@
 						</div>
 					</div>
 					<div
-						v-if="!isZeroAmount && (enabledGateways.data?.length ?? 0) > 1"
-						class="border-t pt-4 mt-8 space-y-2"
+						v-if="!isZeroAmount"
+						class="border-t pt-4 mt-8 space-y-3"
 					>
 						<div class="text-ink-gray-5 uppercase text-xs">
 							{{ __('Payment method') }}
 						</div>
 						<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 							<label
-								v-for="gateway in enabledGateways.data"
-								:key="gateway.name"
+								v-for="choice in paymentChoices"
+								:key="choice.key"
 								class="flex items-center gap-x-3 rounded-md border p-3 cursor-pointer"
 								:class="
-									selectedGateway == gateway.name
+									selectedChoiceKey == choice.key
 										? 'border-outline-gray-4 bg-surface-gray-2'
 										: 'border-outline-gray-2'
 								"
@@ -208,14 +208,117 @@
 								<input
 									type="radio"
 									name="payment_gateway"
-									:value="gateway.name"
-									v-model="selectedGateway"
+									:value="choice.key"
+									v-model="selectedChoiceKey"
 									class="cursor-pointer"
 								/>
 								<span class="text-sm text-ink-gray-9">
-									{{ gateway.label }}
+									{{ choice.label }}
 								</span>
 							</label>
+						</div>
+						<div v-if="selectedChoice?.needsMobile" class="pt-2 max-w-sm">
+							<FormControl
+								:label="__('Libyan Mobile Number (for OTP)')"
+								v-model="plutuMobile"
+								placeholder="091XXXXXXX"
+								:required="true"
+							/>
+						</div>
+						<div
+							v-if="selectedChoice?.gateway === 'OnePay'"
+							class="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3"
+						>
+							<div>
+								<label class="block text-xs text-ink-gray-6 mb-1">{{ __('Bank / Institution') }}</label>
+								<select
+									v-model="onepayInstitutionId"
+									class="w-full rounded-md border border-outline-gray-2 px-3 py-1.5 text-sm bg-surface-white"
+								>
+									<option value="">{{ __('Select your bank') }}</option>
+									<option
+										v-for="inst in onepayInstitutions.data || []"
+										:key="inst.id"
+										:value="inst.id"
+									>
+										{{ inst.name }}
+									</option>
+								</select>
+							</div>
+							<FormControl
+								:label="__('OnePay Phone / Customer ID')"
+								v-model="onepayCustomerIdentifier"
+								placeholder="091XXXXXXX"
+								:required="true"
+							/>
+						</div>
+						<div
+							v-if="selectedChoiceKey === 'lypay_manual'"
+							class="rounded-md border border-outline-gray-2 p-4 space-y-3 bg-surface-gray-1"
+						>
+							<div class="text-sm font-medium text-ink-gray-9">
+								{{ __('LyPay Bank Transfer (0% Gateway Fee)') }}
+							</div>
+							<div class="text-sm text-ink-gray-7 space-y-1">
+								<div>
+									<span class="font-medium">{{ __('IBAN') }}:</span>
+									<span class="font-mono select-all">
+										{{ lypayManual.data?.iban || __('Pending IBAN setup — contact administrator') }}
+									</span>
+								</div>
+								<div v-if="lypayManual.data?.account_name">
+									<span class="font-medium">{{ __('Account Name') }}:</span>
+									<span>{{ lypayManual.data.account_name }}</span>
+								</div>
+								<div v-if="orderSummary.data">
+									<span class="font-medium">{{ __('Amount to Transfer') }}:</span>
+									<span>{{ orderSummary.data.total_amount }} {{ orderSummary.data.currency }}</span>
+								</div>
+							</div>
+							<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+								<FormControl
+									:label="__('Transfer Reference / Transaction ID')"
+									v-model="lypayTransferRef"
+									placeholder="e.g. LYP-123456"
+									:required="true"
+								/>
+								<FormControl
+									:label="__('Sender Name (Optional)')"
+									v-model="lypaySenderName"
+								/>
+							</div>
+							<div
+								v-if="lypayFeedback"
+								class="text-sm text-ink-green-7 font-medium"
+							>
+								{{ lypayFeedback }}
+							</div>
+						</div>
+						<div
+							v-if="selectedChoiceKey === 'unsupported'"
+							class="rounded-md border border-outline-gray-2 p-4 space-y-3 bg-surface-gray-1"
+						>
+							<div class="text-sm text-ink-gray-7">
+								{{ __('Tell us which payment method you prefer. We will record your request and notify our team.') }}
+							</div>
+							<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+								<FormControl
+									:label="__('Preferred Payment Method')"
+									v-model="requestedMethodName"
+									placeholder="PayPal, Wise, Bank Transfer..."
+									:required="true"
+								/>
+								<FormControl
+									:label="__('Notes (Optional)')"
+									v-model="requestedMethodNotes"
+								/>
+							</div>
+							<div
+								v-if="unsupportedFeedback"
+								class="text-sm text-ink-green-7 font-medium"
+							>
+								{{ unsupportedFeedback }}
+							</div>
 						</div>
 					</div>
 					<div
@@ -248,7 +351,13 @@
 							@click="generatePaymentLink()"
 						>
 							{{
-								isZeroAmount ? __('Enroll for Free') : __('Proceed to Payment')
+								isZeroAmount
+									? __('Enroll for Free')
+									: selectedChoiceKey === 'lypay_manual'
+										? __('Confirm LyPay Transfer')
+										: selectedChoiceKey === 'unsupported'
+											? __('Submit Payment Request')
+											: __('Proceed to Payment')
 							}}
 						</Button>
 					</div>
@@ -339,7 +448,7 @@ const orderSummary = createResource({
 		return {
 			doctype: props.type == 'batch' ? 'LMS Batch' : 'LMS Course',
 			docname: props.name,
-			country: billingDetails.country,
+			country: selectedChoice.value?.isLibyanOnly ? 'Libya' : billingDetails.country,
 			coupon: appliedCoupon.value,
 		}
 	},
@@ -380,15 +489,94 @@ const normalizeState = () => {
 	if (canonical) billingDetails.state = canonical
 }
 
-const selectedGateway = ref('')
+const selectedChoiceKey = ref('')
+const plutuMobile = ref('')
+const requestedMethodName = ref('')
+const requestedMethodNotes = ref('')
+const unsupportedFeedback = ref('')
+const lypayTransferRef = ref('')
+const lypaySenderName = ref('')
+const lypayFeedback = ref('')
+const onepayInstitutionId = ref('')
+const onepayCustomerIdentifier = ref('')
+
+const onepayInstitutions = createResource({
+	url: 'lms.lms.payments.get_onepay_institutions',
+	auto: true,
+})
 
 const enabledGateways = createResource({
 	url: 'payments.utils.get_enabled_payment_gateways',
 	auto: true,
-	onSuccess(list) {
-		// Auto-select when there is exactly one, preserving today's single-gateway UX.
-		if (list?.length === 1) selectedGateway.value = list[0].name
-	},
+})
+
+const lypayManual = createResource({
+	url: 'lms.lms.payments.get_lypay_manual_details',
+	auto: true,
+})
+
+const lypayManualSubmit = createResource({
+	url: 'lms.lms.payments.submit_lypay_manual_payment',
+})
+
+const paymentChoices = computed(() => {
+	const choices = []
+	for (const gw of enabledGateways.data || []) {
+		if (gw.name === 'Plutu') {
+			choices.push(
+				{ key: 'plutu:Local Bank Cards', gateway: 'Plutu', subGateway: 'Local Bank Cards', label: __('Local Bank Cards (Libya - LYD)'), isLibyanOnly: true, needsMobile: false },
+				{ key: 'plutu:MPGS', gateway: 'Plutu', subGateway: 'MPGS', label: __('International Card / MPGS (USD / LYD)'), isLibyanOnly: false, needsMobile: false },
+				{ key: 'plutu:Sadad', gateway: 'Plutu', subGateway: 'Sadad', label: __('Sadad Mobile OTP (Libya - LYD)'), isLibyanOnly: true, needsMobile: true },
+				{ key: 'plutu:Adfali', gateway: 'Plutu', subGateway: 'Adfali', label: __('Adfali Mobile OTP (Libya - LYD)'), isLibyanOnly: true, needsMobile: true },
+				{ key: 'plutu:T-Lync', gateway: 'Plutu', subGateway: 'T-Lync', label: __('T-Lync Wallet (Libya - LYD)'), isLibyanOnly: true, needsMobile: false }
+			)
+		} else {
+			choices.push({
+				key: `gw:${gw.name}`,
+				gateway: gw.name,
+				subGateway: null,
+				label: gw.name === 'OnePay' ? __('OnePay Online (Libya - LYD)') : (gw.label || gw.name),
+				isLibyanOnly: gw.name === 'OnePay' || gw.name === 'LyPay' || gw.name === 'Moamalat',
+				needsMobile: false,
+			})
+		}
+	}
+	choices.push({
+		key: 'lypay_manual',
+		gateway: null,
+		subGateway: null,
+		label: __('LyPay IBAN Transfer (Free - LYD)'),
+		isLibyanOnly: true,
+		needsMobile: false,
+	})
+	choices.push({
+		key: 'unsupported',
+		gateway: null,
+		subGateway: null,
+		label: __('Other / Method Not Listed'),
+		isLibyanOnly: false,
+		needsMobile: false,
+	})
+	return choices
+})
+
+const selectedChoice = computed(() =>
+	paymentChoices.value.find((c) => c.key === selectedChoiceKey.value)
+)
+
+watch(selectedChoiceKey, () => {
+	unsupportedFeedback.value = ''
+	lypayFeedback.value = ''
+	if (selectedChoice.value?.needsMobile && !plutuMobile.value && billingDetails.phone) {
+		plutuMobile.value = billingDetails.phone
+	}
+	if (orderSummary.data) {
+		orderSummary.reload()
+	}
+})
+
+const unsupportedRequest = createResource({
+	url: 'lms.lms.payments.request_unsupported_payment_method',
 })
 
 const paymentLink = createResource({
@@ -400,24 +588,105 @@ const paymentLink = createResource({
 			address: billingDetails,
 			payment_for_certificate: props.type == 'certificate',
 			coupon_code: appliedCoupon.value,
-			country: billingDetails.country,
-			payment_gateway: selectedGateway.value || undefined,
+			country: selectedChoice.value?.isLibyanOnly ? 'Libya' : billingDetails.country,
+			payment_gateway: selectedChoice.value?.gateway || undefined,
+			plutu_sub_gateway: selectedChoice.value?.subGateway || undefined,
+			mobile_no: plutuMobile.value || billingDetails.phone || undefined,
+			customer_institution_id: onepayInstitutionId.value || undefined,
+			customer_identifier: onepayCustomerIdentifier.value || billingDetails.phone || undefined,
 		}
 		return data
 	},
 })
 
 const generatePaymentLink = () => {
+	if (!isZeroAmount.value && selectedChoiceKey.value === 'lypay_manual') {
+		if (!lypayTransferRef.value.trim()) {
+			toast.error(__('Please enter your LyPay transfer reference.'))
+			return
+		}
+		if (!billingDetails.member_consent) {
+			showConsentWarning.value = true
+			toast.error(__('Please provide your consent to proceed with the payment.'))
+			return
+		}
+		const addrErr = validateAddress()
+		if (addrErr) {
+			toast.error(addrErr)
+			return
+		}
+		lypayManualSubmit.submit(
+			{
+				doctype: props.type == 'batch' ? 'LMS Batch' : 'LMS Course',
+				docname: props.name,
+				address: billingDetails,
+				payment_for_certificate: props.type == 'certificate' ? 1 : 0,
+				transfer_reference: lypayTransferRef.value.trim(),
+				sender_name: lypaySenderName.value.trim() || undefined,
+				coupon_code: appliedCoupon.value || undefined,
+			},
+			{
+				onSuccess(res) {
+					if (res?.already_enrolled && res?.redirect_to) {
+						window.location.href = res.redirect_to
+						return
+					}
+					lypayFeedback.value = res?.message || __('LyPay transfer recorded.')
+					toast.success(lypayFeedback.value)
+				},
+				onError(err) {
+					showError(err)
+				},
+			}
+		)
+		return
+	}
+	if (!isZeroAmount.value && selectedChoiceKey.value === 'unsupported') {
+		if (!requestedMethodName.value.trim()) {
+			toast.error(__('Please enter your preferred payment method.'))
+			return
+		}
+		unsupportedRequest.submit(
+			{
+				doctype: props.type == 'batch' ? 'LMS Batch' : 'LMS Course',
+				docname: props.name,
+				requested_method: requestedMethodName.value.trim(),
+				currency: orderSummary.data?.currency,
+				amount: orderSummary.data?.total_amount,
+				notes: requestedMethodNotes.value.trim() || undefined,
+			},
+			{
+				onSuccess(res) {
+					unsupportedFeedback.value = res?.message || __('Request recorded.')
+					toast.success(unsupportedFeedback.value)
+				},
+				onError(err) {
+					showError(err)
+				},
+			}
+		)
+		return
+	}
 	paymentLink.submit(
 		{},
 		{
 			validate() {
+				if (!isZeroAmount.value && !selectedChoice.value?.gateway) {
+					return __('Please choose a payment method.')
+				}
 				if (
 					!isZeroAmount.value &&
-					(enabledGateways.data?.length ?? 0) > 1 &&
-					!selectedGateway.value
+					selectedChoice.value?.needsMobile &&
+					!(plutuMobile.value || billingDetails.phone || '').trim()
 				) {
-					return __('Please choose a payment method.')
+					return __('Please enter your Libyan mobile number for OTP verification.')
+				}
+				if (
+					!isZeroAmount.value &&
+					selectedChoice.value?.gateway === 'OnePay' &&
+					(!onepayInstitutionId.value || !(onepayCustomerIdentifier.value || billingDetails.phone || '').trim())
+				) {
+					return __('Please select your bank and enter your OnePay phone/customer ID.')
 				}
 				if (!billingDetails.source && fieldMeta.source?.reqd) {
 					return __('Please let us know where you heard about us from.')
