@@ -40,7 +40,7 @@
 				:key="cls.name"
 				class="flex flex-col border rounded-md h-full text-ink-gray-7 hover:border-outline-gray-3 p-3"
 				:class="{
-					'cursor-pointer': isAdmin() && cls.attendees > 0,
+					'cursor-pointer': isAdmin(),
 				}"
 				@click="
 					() => {
@@ -85,6 +85,7 @@
 						<a
 							:href="cls.join_url"
 							target="_blank"
+							@click.stop="recordJoin(cls)"
 							class="w-full cursor-pointer inline-flex items-center justify-center gap-2 transition-colors focus:outline-none text-ink-gray-8 bg-surface-gray-2 hover:bg-surface-gray-3 active:bg-surface-gray-4 focus-visible:ring focus-visible:ring-outline-gray-3 h-7 text-base px-2 rounded"
 						>
 							<span class="lucide-video h-4 w-4" />
@@ -125,10 +126,11 @@
 		v-if="showAttendance"
 		v-model="showAttendance"
 		:live_class="attendanceFor"
+		@saved="liveClasses.reload()"
 	/>
 </template>
 <script setup>
-import { createListResource, Button, Tooltip } from 'frappe-ui'
+import { call, createListResource, Button, Tooltip } from 'frappe-ui'
 import { inject, ref } from 'vue'
 import { formatTime } from '@/utils/'
 import LiveClassModal from '@/components/Modals/LiveClassModal.vue'
@@ -217,9 +219,16 @@ const hasClassEnded = (cls) => {
 	return now > classEnd
 }
 
+const recordJoin = (cls) => {
+	call('lms.lms.api.record_live_class_join', {
+		live_class: cls.name,
+	})
+		.then(() => liveClasses.reload())
+		.catch(() => {})
+}
+
 const openAttendanceModal = (cls) => {
 	if (!isAdmin()) return
-	if (cls.attendees <= 0) return
 	attendanceFor.value = cls
 	showAttendance.value = true
 }

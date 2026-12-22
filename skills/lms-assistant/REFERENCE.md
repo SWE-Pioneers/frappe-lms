@@ -15,6 +15,8 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.upsert_batch(title, start_date=None, end_date=None, start_time=None, end_time=None, timezone=None, seat_count=None, allow_self_enrollment=None, published=None, category=None, medium=None, conferencing_provider=None, description=None, batch_details=None, meta_image=None, video_link=None, paid_batch=None, amount=None, amount_usd=None, currency=None, evaluation_end_date=None, courses=None, instructors=None, assessments=None, timetable=None, replace_courses=0, slug=None, name=None)`
 - `lms.lms.mcp_tools.list_batches(published=None, limit=50)`
 - `lms.lms.mcp_tools.upsert_live_class(title, date, time, duration, timezone, host, batch_name=None, description=None, start_url=None, join_url=None, conferencing_provider=None, google_meet_account=None, zoom_account=None, create_calendar_event=1, name=None)`
+- `lms.lms.mcp_tools.list_live_class_attendance(live_class)`
+- `lms.lms.mcp_tools.record_live_class_attendance(live_class, attendees, replace=0)`
 
 ## 3. Quizzes, Homeworks, Exercises, Badges & Certificates
 - `lms.lms.mcp_tools.upsert_quiz(title, questions=None, course=None, lesson=None, passing_percentage=70, max_attempts=0, duration=None, show_answers=1, show_submission_history=1, shuffle_questions=0, limit_questions_to=0, enable_negative_marking=0, marks_to_cut=0, attach_to_lesson=1, replace_questions=0, name=None)`

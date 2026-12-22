@@ -2975,3 +2975,241 @@ def download_certificate_pdf(
 	frappe.local.response.filename = f"{doc.name}.pdf"
 	frappe.local.response.filecontent = pdf_bytes
 	frappe.local.response.type = "pdf"
+
+
+def _sync_live_class_attendees_count(live_class: str) -> int:
+	count = frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+	frappe.db.set_value("LMS Live Class", live_class, "attendees", count)
+	return count
+
+
+@frappe.whitelist()
+def record_live_class_join(live_class: str):
+	"""Record attendance when an enrolled student or staff member clicks Join on a live class."""
+	if frappe.session.user == "Guest":
+		frappe.throw(_("Please login to join this live class."), frappe.PermissionError)
+
+	cls = frappe.get_doc("LMS Live Class", live_class)
+	is_staff = has_course_instructor_role() or has_moderator_role() or has_evaluator_role()
+	if not is_staff and cls.batch_name:
+		is_enrolled = frappe.db.exists(
+			"LMS Batch Enrollment", {"batch": cls.batch_name, "member": frappe.session.user}
+		)
+		if not is_enrolled:
+			frappe.throw(_("You are not enrolled in this batch."), frappe.PermissionError)
+
+	existing = frappe.db.get_value(
+		"LMS Live Class Participant",
+		{"live_class": live_class, "member": frappe.session.user},
+		"name",
+	)
+	if not existing:
+		doc = frappe.new_doc("LMS Live Class Participant")
+		doc.live_class = live_class
+		doc.member = frappe.session.user
+		doc.joined_at = frappe.utils.now_datetime()
+		doc.duration = cint(cls.duration) or 0
+		doc.insert(ignore_permissions=True)
+
+	count = _sync_live_class_attendees_count(live_class)
+	return {"ok": True, "live_class": live_class, "member": frappe.session.user, "attendees": count}
+
+
+@frappe.whitelist()
+def get_live_class_attendance_sheet(live_class: str):
+	"""Return enrolled batch students merged with existing LMS Live Class Participant rows."""
+	if not (has_course_instructor_role() or has_moderator_role() or has_evaluator_role()):
+		frappe.throw(_("Not permitted to manage attendance."), frappe.PermissionError)
+
+	cls = frappe.get_doc("LMS Live Class", live_class)
+	existing_rows = frappe.get_all(
+		"LMS Live Class Participant",
+		filters={"live_class": live_class},
+		fields=["name", "member", "member_name", "member_image", "member_username", "joined_at", "left_at", "duration"],
+	)
+	by_member = {r.member: r for r in existing_rows}
+
+	sheet = []
+	seen = set()
+	if cls.batch_name:
+		enrolled = frappe.get_all(
+			"LMS Batch Enrollment",
+			filters={"batch": cls.batch_name},
+			fields=["member", "member_name"],
+			order_by="creation asc",
+		)
+		for row in enrolled:
+			seen.add(row.member)
+			part = by_member.get(row.member)
+			user_info = frappe.db.get_value(
+				"User", row.member, ["full_name", "user_image", "username"], as_dict=True
+			) or {}
+			sheet.append(
+				{
+					"member": row.member,
+					"member_name": row.member_name or user_info.get("full_name") or row.member,
+					"member_image": user_info.get("user_image"),
+					"member_username": user_info.get("username"),
+					"present": bool(part),
+					"joined_at": part.joined_at if part else None,
+					"left_at": part.left_at if part else None,
+					"duration": part.duration if part else (cint(cls.duration) or 0),
+				}
+			)
+
+	for member, part in by_member.items():
+		if member not in seen:
+			sheet.append(
+				{
+					"member": member,
+					"member_name": part.member_name or member,
+					"member_image": part.member_image,
+					"member_username": part.member_username,
+					"present": True,
+					"joined_at": part.joined_at,
+					"left_at": part.left_at,
+					"duration": part.duration or 0,
+				}
+			)
+
+	return {"live_class": live_class, "default_duration": cint(cls.duration) or 0, "students": sheet}
+
+
+@frappe.whitelist()
+def save_live_class_attendance(live_class: str, records):
+	"""Save manual attendance marks for a live class."""
+	if not (has_course_instructor_role() or has_moderator_role() or has_evaluator_role()):
+		frappe.throw(_("Not permitted to manage attendance."), frappe.PermissionError)
+
+	if isinstance(records, str):
+		records = json.loads(records)
+
+	cls = frappe.get_doc("LMS Live Class", live_class)
+	default_dur = cint(cls.duration) or 0
+	now_dt = frappe.utils.now_datetime()
+
+	for rec in records or []:
+		member = (rec.get("member") or "").strip()
+		if not member or not frappe.db.exists("User", member):
+			continue
+		present = bool(cint(rec.get("present")))
+		existing_name = frappe.db.get_value(
+			"LMS Live Class Participant", {"live_class": live_class, "member": member}, "name"
+		)
+		if present:
+			dur = cint(rec.get("duration")) if rec.get("duration") is not None else default_dur
+			if existing_name:
+				frappe.db.set_value("LMS Live Class Participant", existing_name, "duration", dur)
+			else:
+				doc = frappe.new_doc("LMS Live Class Participant")
+				doc.live_class = live_class
+				doc.member = member
+				doc.joined_at = rec.get("joined_at") or now_dt
+				if rec.get("left_at"):
+					doc.left_at = rec.get("left_at")
+				doc.duration = dur
+				doc.insert(ignore_permissions=True)
+		elif existing_name:
+			frappe.delete_doc("LMS Live Class Participant", existing_name, ignore_permissions=True)
+
+	count = _sync_live_class_attendees_count(live_class)
+	return {"ok": True, "live_class": live_class, "attendees": count}
+
+
+@frappe.whitelist(allow_guest=True)
+def get_course_preview_rewards(course: str):
+	"""Return earnable badges and certificate preview metadata for a course."""
+	if not frappe.db.exists("LMS Course", course):
+		frappe.throw(_("Course {0} does not exist.").format(course), frappe.DoesNotExistError)
+
+	course_info = frappe.db.get_value(
+		"LMS Course",
+		course,
+		["name", "title", "enable_certification", "paid_certificate"],
+		as_dict=True,
+	)
+
+	all_badges = frappe.get_all(
+		"LMS Badge",
+		filters={"enabled": 1},
+		fields=["name", "title", "description", "image", "reference_doctype", "condition"],
+		order_by="creation asc",
+	)
+	badges = []
+	for b in all_badges:
+		cond = b.get("condition") or ""
+		if b.get("reference_doctype") == "LMS Enrollment":
+			if f"'{course}'" in cond or f'"{course}"' in cond or not cond:
+				badges.append(
+					{
+						"name": b["name"],
+						"title": b["title"],
+						"description": b["description"],
+						"image": b["image"],
+					}
+				)
+		else:
+			badges.append(
+				{
+					"name": b["name"],
+					"title": b["title"],
+					"description": b["description"],
+					"image": b["image"],
+				}
+			)
+
+	templates = frappe.get_all(
+		"Print Format",
+		filters={"doc_type": "LMS Certificate", "disabled": 0},
+		fields=["name", "default_print_language"],
+		order_by="creation asc",
+	)
+
+	return {
+		"course": course_info,
+		"badges": badges,
+		"certificate_templates": templates,
+	}
+
+
+@frappe.whitelist(allow_guest=True)
+def preview_course_certificate(course: str, language: str = "ar"):
+	"""Render a sample HTML preview of a course certificate in the requested language."""
+	if not frappe.db.exists("LMS Course", course):
+		frappe.throw(_("Course {0} does not exist.").format(course), frappe.DoesNotExistError)
+
+	from lms.lms.mcp_tools import _resolve_certificate_template
+
+	course_title = frappe.db.get_value("LMS Course", course, "title") or course
+	sample = frappe.new_doc("LMS Certificate")
+	sample.name = "PREVIEW-0001"
+	sample.course = course
+	sample.course_title = course_title
+	sample.member = "student@example.com"
+	sample.member_name = "اسم المتدرب / Student Name"
+	sample.issue_date = frappe.utils.today()
+	sample.expiry_date = None
+	sample.published = 1
+
+	print_format = _resolve_certificate_template(sample, language=language)
+	sample.template = print_format
+
+	prev_lang = frappe.local.lang
+	if language in ("ar", "en"):
+		frappe.local.lang = language
+	try:
+		html = frappe.get_print(
+			"LMS Certificate",
+			sample.name,
+			print_format=print_format,
+			doc=sample,
+			as_pdf=False,
+		)
+	finally:
+		frappe.local.lang = prev_lang
+
+	frappe.local.response.type = "page"
+	frappe.response["message"] = html
+	from werkzeug.wrappers import Response
+
+	return Response(html, mimetype="text/html; charset=utf-8")

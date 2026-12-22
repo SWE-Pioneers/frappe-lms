@@ -22,9 +22,9 @@ frappe.ui.form.on("LMS Certificate", {
 	refresh: (frm) => {
 		if (frm.doc.name)
 			frm.add_web_link(
-				`/api/method/frappe.utils.print_format.download_pdf?doctype=LMS+Certificate&name=${
+				`/api/method/lms.lms.api.download_certificate_pdf?certificate=${encodeURIComponent(
 					frm.doc.name
-				}&format=${encodeURIComponent(frm.doc.template)}`,
+				)}&template=${encodeURIComponent(frm.doc.template || '')}`,
 				"See on Website"
 			);
 	},

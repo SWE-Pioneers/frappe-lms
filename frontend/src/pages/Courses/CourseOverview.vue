@@ -129,6 +129,79 @@
 					/>
 				</section>
 
+				<section
+					v-if="
+						rewards.data?.badges?.length ||
+						rewards.data?.course?.enable_certification ||
+						rewards.data?.course?.paid_certificate
+					"
+					class="space-y-6"
+				>
+					<div v-if="rewards.data?.badges?.length" class="space-y-3">
+						<h2 class="text-3xl-semibold text-ink-gray-9">
+							{{ __('Badges you can earn') }}
+						</h2>
+						<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+							<div
+								v-for="badge in rewards.data.badges"
+								:key="badge.name"
+								class="flex items-start gap-3 border rounded-lg p-3 bg-surface-white"
+							>
+								<img
+									v-if="badge.image"
+									:src="badge.image"
+									:alt="badge.title"
+									class="size-12 rounded object-contain shrink-0"
+								/>
+								<div class="min-w-0 space-y-1">
+									<div class="font-medium text-ink-gray-9">
+										{{ badge.title }}
+									</div>
+									<div class="text-sm text-ink-gray-6">
+										{{ badge.description }}
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div
+						v-if="
+							rewards.data?.course?.enable_certification ||
+							rewards.data?.course?.paid_certificate
+						"
+						class="border rounded-lg p-4 bg-surface-gray-1 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+					>
+						<div class="space-y-1">
+							<div class="flex items-center gap-2 font-semibold text-ink-gray-9">
+								<span class="lucide-award size-5" />
+								<span>{{ __('Certificate of Completion') }}</span>
+							</div>
+							<p class="text-sm text-ink-gray-6">
+								{{
+									rewards.data?.course?.paid_certificate
+										? __('Preview the printable CMYK certificate available upon evaluation.')
+										: __('Preview the printable CMYK certificate awarded upon completing this course.')
+								}}
+							</p>
+						</div>
+						<div class="flex flex-wrap items-center gap-2 shrink-0">
+							<Button variant="outline" @click="openCertPreview('ar')">
+								<template #prefix>
+									<span class="lucide-eye size-4" />
+								</template>
+								{{ __('Arabic Preview') }}
+							</Button>
+							<Button variant="outline" @click="openCertPreview('en')">
+								<template #prefix>
+									<span class="lucide-eye size-4" />
+								</template>
+								{{ __('English Preview') }}
+							</Button>
+						</div>
+					</div>
+				</section>
+
 				<CourseReviews
 					:courseName="course.data.name"
 					:avg_rating="course.data.rating"
@@ -145,13 +218,45 @@
 		</div>
 
 		<RelatedCourses :courseName="course.data.name" class="mt-12" />
+
+		<Dialog
+			v-model:open="showCertPreview"
+			:title="__('Certificate Preview')"
+			size="4xl"
+		>
+			<template #default>
+				<div class="space-y-3">
+					<div class="flex items-center justify-end gap-2">
+						<Button
+							:variant="certPreviewLang === 'ar' ? 'solid' : 'outline'"
+							size="sm"
+							@click="certPreviewLang = 'ar'"
+						>
+							{{ __('Arabic (Landscape)') }}
+						</Button>
+						<Button
+							:variant="certPreviewLang === 'en' ? 'solid' : 'outline'"
+							size="sm"
+							@click="certPreviewLang = 'en'"
+						>
+							{{ __('English (Landscape)') }}
+						</Button>
+					</div>
+					<iframe
+						v-if="certPreviewUrl"
+						:src="certPreviewUrl"
+						class="w-full h-[520px] border rounded-md bg-white"
+					/>
+				</div>
+			</template>
+		</Dialog>
 	</div>
 </template>
 
 <script setup lang="ts">
 import { sanitizeRichHTML } from '@/utils/sanitizeRichHTML'
-import { computed, inject, watch } from 'vue'
-import { createResource, Badge } from 'frappe-ui'
+import { computed, inject, ref, watch } from 'vue'
+import { Button, createResource, Badge, Dialog } from 'frappe-ui'
 import { formatAmount, formatRating } from '@/utils/'
 import type {
 	CourseDetails,
@@ -229,5 +334,37 @@ const hasCourseContent = computed(() => {
 		0
 	)
 	return chapters.length > 0 && lessonCount > 0
+})
+
+const rewards = createResource({
+	url: 'lms.lms.api.get_course_preview_rewards',
+	makeParams() {
+		return { course: props.course.data?.name }
+	},
+	auto: false,
+})
+
+watch(
+	() => props.course.data?.name,
+	(name) => {
+		if (name) rewards.fetch()
+	},
+	{ immediate: true }
+)
+
+const showCertPreview = ref(false)
+const certPreviewLang = ref<'ar' | 'en'>('ar')
+
+const openCertPreview = (lang: 'ar' | 'en') => {
+	certPreviewLang.value = lang
+	showCertPreview.value = true
+}
+
+const certPreviewUrl = computed(() => {
+	const name = props.course.data?.name
+	if (!name) return ''
+	return `/api/method/lms.lms.api.preview_course_certificate?course=${encodeURIComponent(
+		name
+	)}&language=${certPreviewLang.value}`
 })
 </script>

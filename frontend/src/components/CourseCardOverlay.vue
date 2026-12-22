@@ -256,9 +256,9 @@ const certificate = createResource({
 	},
 	onSuccess(data: { name: string; template: string }) {
 		window.open(
-			`/api/method/frappe.utils.print_format.download_pdf?doctype=LMS+Certificate&name=${
+			`/api/method/lms.lms.api.download_certificate_pdf?certificate=${encodeURIComponent(
 				data.name
-			}&format=${encodeURIComponent(data.template)}`,
+			)}&template=${encodeURIComponent(data.template || '')}`,
 			'_blank'
 		)
 	},

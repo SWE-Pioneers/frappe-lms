@@ -367,9 +367,9 @@ watch(show, () => {
 
 const openCertificate = (certificate) => {
 	window.open(
-		`/api/method/frappe.utils.print_format.download_pdf?doctype=LMS+Certificate&name=${
+		`/api/method/lms.lms.api.download_certificate_pdf?certificate=${encodeURIComponent(
 			certificate.name
-		}&format=${encodeURIComponent(certificate.template)}`
+		)}&template=${encodeURIComponent(certificate.template || '')}`
 	)
 }
 

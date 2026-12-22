@@ -77,9 +77,9 @@ const downloadCertificate = () => {
 	const cert = certification.data?.certificate
 	if (!cert) return
 	window.open(
-		`/api/method/frappe.utils.print_format.download_pdf?doctype=LMS+Certificate&name=${
+		`/api/method/lms.lms.api.download_certificate_pdf?certificate=${encodeURIComponent(
 			cert.name
-		}&format=${encodeURIComponent(cert.template)}`
+		)}&template=${encodeURIComponent(cert.template || '')}`
 	)
 }
 </script>

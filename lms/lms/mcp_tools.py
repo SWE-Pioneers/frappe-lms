@@ -1473,6 +1473,58 @@ def upsert_live_class(
 
 
 @frappe.whitelist()
+def list_live_class_attendance(live_class: str) -> dict:
+	"""List attendance participants (and batch roster status) for an LMS Live Class."""
+	if not frappe.db.exists("LMS Live Class", live_class):
+		frappe.throw(_("Live class {0} does not exist.").format(live_class), frappe.DoesNotExistError)
+	batch_name = frappe.db.get_value("LMS Live Class", live_class, "batch_name")
+	_require_batch_access(batch_name)
+	from lms.lms.api import get_live_class_attendance_sheet
+
+	return get_live_class_attendance_sheet(live_class)
+
+
+@frappe.whitelist()
+def record_live_class_attendance(
+	live_class: str,
+	attendees: list | str,
+	replace: int | bool = 0,
+) -> dict:
+	"""Record or update student attendance on an LMS Live Class (for Google Meet / manual streams)."""
+	if not frappe.db.exists("LMS Live Class", live_class):
+		frappe.throw(_("Live class {0} does not exist.").format(live_class), frappe.DoesNotExistError)
+	cls = frappe.get_doc("LMS Live Class", live_class)
+	_require_batch_access(cls.batch_name)
+
+	parsed = _parse_list_or_json(attendees, "attendees")
+	if not isinstance(parsed, list):
+		parsed = _split_list_value(parsed)
+
+	if _as_bool(replace, 0):
+		for existing in frappe.get_all("LMS Live Class Participant", filters={"live_class": live_class}, pluck="name"):
+			frappe.delete_doc("LMS Live Class Participant", existing, ignore_permissions=True)
+
+	records = []
+	for item in parsed:
+		if isinstance(item, dict):
+			records.append(
+				{
+					"member": item.get("member") or item.get("email"),
+					"present": item.get("present", 1),
+					"duration": item.get("duration", cls.duration),
+					"joined_at": item.get("joined_at"),
+					"left_at": item.get("left_at"),
+				}
+			)
+		else:
+			records.append({"member": str(item).strip(), "present": 1, "duration": cls.duration})
+
+	from lms.lms.api import save_live_class_attendance
+
+	return save_live_class_attendance(live_class=live_class, records=records)
+
+
+@frappe.whitelist()
 def upsert_quiz(
 	title: str,
 	questions: list | str | None = None,
