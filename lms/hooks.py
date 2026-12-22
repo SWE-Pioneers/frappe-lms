@@ -6,7 +6,7 @@ app_name = "frappe_lms"
 app_title = "Learning"
 app_publisher = "Frappe"
 app_description = "Open Source Learning Management System built with Frappe Framework"
-app_icon_url = "/assets/lms/images/lms-logo.png"
+app_icon_url = "/files/reda-logo.webp"
 app_icon_title = "Learning"
 app_icon_route = "/lms"
 app_color = "grey"
@@ -278,7 +278,7 @@ get_site_info = "lms.activation.get_site_info"
 add_to_apps_screen = [
 	{
 		"name": "lms",
-		"logo": "/assets/lms/frontend/learning.svg",
+		"logo": "/files/reda-logo.webp",
 		"title": "Learning",
 		"route": f"/{get_lms_path()}",
 		"has_permission": "lms.lms.api.check_app_permission",
