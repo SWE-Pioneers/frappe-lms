@@ -15,8 +15,7 @@ import { computed } from 'vue'
 import { useScreenSize } from './utils/composables'
 import { useSettings } from '@/stores/settings'
 import { useRoute } from 'vue-router'
-import DesktopLayout from './components/Layouts/DesktopLayout.vue'
-import MobileLayout from './components/Layouts/MobileLayout.vue'
+import ResponsiveLayout from './components/Layouts/ResponsiveLayout.vue'
 import NoSidebarLayout from './components/Layouts/NoSidebarLayout.vue'
 import InstallPrompt from './components/InstallPrompt.vue'
 import NotificationPanel from '@/components/Notifications/NotificationPanel.vue'
@@ -42,9 +41,6 @@ const Layout = computed(() => {
 	if (noSidebar.value) {
 		return NoSidebarLayout
 	}
-	if (isMobile.value) {
-		return MobileLayout
-	}
-	return DesktopLayout
+	return ResponsiveLayout
 })
 </script>
