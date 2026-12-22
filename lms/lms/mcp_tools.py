@@ -1246,6 +1246,7 @@ def upsert_batch(
 	assessments: list | str | None = None,
 	timetable: list | str | None = None,
 	replace_courses: int | bool = 0,
+	slug: str | None = None,
 	name: str | None = None,
 ) -> dict:
 	"""Create or update an LMS Batch along with its linked courses, instructors, and assessments."""
@@ -1258,8 +1259,13 @@ def upsert_batch(
 	assessments_data = _parse_json_arg(assessments, "assessments", list)
 	timetable_data = _parse_json_arg(timetable, "timetable", list)
 
+	clean_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(slug or "").strip()).strip("-").lower() if slug else None
 	custom_name = None
 	if target:
+		if clean_slug and clean_slug != target:
+			if frappe.db.exists("LMS Batch", clean_slug):
+				frappe.throw(_("Batch {0} already exists.").format(clean_slug))
+			target = frappe.rename_doc("LMS Batch", target, clean_slug, merge=False)
 		doc = frappe.get_doc("LMS Batch", target)
 		if title:
 			doc.title = title
@@ -1272,7 +1278,11 @@ def upsert_batch(
 			)
 		doc = frappe.new_doc("LMS Batch")
 		doc.title = title
-		if not generate_slug(title, "LMS Batch").strip("-"):
+		if clean_slug:
+			if frappe.db.exists("LMS Batch", clean_slug):
+				frappe.throw(_("Batch {0} already exists.").format(clean_slug))
+			custom_name = clean_slug
+		elif not generate_slug(title, "LMS Batch").strip("-"):
 			custom_name = f"batch-{frappe.generate_hash(length=6)}"
 		doc.description = description or batch_details or title
 		doc.batch_details = batch_details or description or title

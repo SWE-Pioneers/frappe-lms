@@ -11,7 +11,9 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 
 ## 2. Programs, Batches & Live Classes
 - `lms.lms.mcp_tools.upsert_program(title, published=None, enforce_course_order=None, courses=None, members=None, replace_courses=0, name=None)`
-- `lms.lms.mcp_tools.upsert_batch(title, start_date=None, end_date=None, start_time=None, end_time=None, timezone=None, seat_count=None, allow_self_enrollment=None, published=None, category=None, medium=None, conferencing_provider=None, description=None, batch_details=None, meta_image=None, video_link=None, paid_batch=None, amount=None, currency=None, evaluation_end_date=None, courses=None, instructors=None, assessments=None, timetable=None, replace_courses=0, name=None)`
+- `lms.lms.mcp_tools.list_programs(published=None, limit=50)`
+- `lms.lms.mcp_tools.upsert_batch(title, start_date=None, end_date=None, start_time=None, end_time=None, timezone=None, seat_count=None, allow_self_enrollment=None, published=None, category=None, medium=None, conferencing_provider=None, description=None, batch_details=None, meta_image=None, video_link=None, paid_batch=None, amount=None, amount_usd=None, currency=None, evaluation_end_date=None, courses=None, instructors=None, assessments=None, timetable=None, replace_courses=0, slug=None, name=None)`
+- `lms.lms.mcp_tools.list_batches(published=None, limit=50)`
 - `lms.lms.mcp_tools.upsert_live_class(title, date, time, duration, timezone, host, batch_name=None, description=None, start_url=None, join_url=None, conferencing_provider=None, google_meet_account=None, zoom_account=None, create_calendar_event=1, name=None)`
 
 ## 3. Quizzes, Homeworks, Exercises, Badges & Certificates
@@ -23,6 +25,8 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.upsert_programming_exercise(title, problem_statement, language="Python", test_cases=None, name=None)`
 - `lms.lms.mcp_tools.list_badges(enabled=None, event=None, reference_doctype=None)`
 - `lms.lms.mcp_tools.upsert_badge(title, description=None, image=None, reference_doctype="LMS Course", event="Manual Assignment", user_field="owner", condition=None, field_to_check=None, grant_only_once=1, enabled=1, name=None)`
+- `lms.lms.mcp_tools.rename_badge(old_name, new_title, description=None, condition=None)`
+- `lms.lms.mcp_tools.delete_badge(badge)`
 - `lms.lms.mcp_tools.award_badge(badge, members)`
 - `lms.lms.mcp_tools.evaluate_badge(badge)`
 - `lms.lms.mcp_tools.list_badge_assignments(badge=None, member=None, limit=100)`
