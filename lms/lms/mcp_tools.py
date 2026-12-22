@@ -19,7 +19,10 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import socket
+import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from urllib.parse import urlparse
@@ -2227,6 +2230,114 @@ def issue_certificate(
 		"course": course,
 		"batch_name": batch_name,
 		"evaluator": evaluator_name,
+	}
+
+
+@frappe.whitelist()
+def list_certificates(
+	member: str | None = None,
+	course: str | None = None,
+	batch_name: str | None = None,
+	published: int | bool | None = None,
+	limit: int = 100,
+) -> dict:
+	"""List issued LMS Certificate records filtered by member, course, batch, or published state."""
+	_require_roles(STAFF_ROLES)
+	filters = {}
+	if member:
+		filters["member"] = member
+	if course:
+		filters["course"] = course
+	if batch_name:
+		filters["batch_name"] = batch_name
+	if published is not None:
+		filters["published"] = _as_bool(published, 1)
+
+	rows = frappe.get_all(
+		"LMS Certificate",
+		filters=filters,
+		fields=[
+			"name",
+			"member",
+			"member_name",
+			"course",
+			"course_title",
+			"batch_name",
+			"batch_title",
+			"template",
+			"issue_date",
+			"expiry_date",
+			"evaluator",
+			"published",
+		],
+		order_by="issue_date desc, creation desc",
+		limit_page_length=max(1, min(cint(limit), 500)),
+	)
+	return {"certificates": rows, "count": len(rows)}
+
+
+@frappe.whitelist()
+def revoke_certificate(certificate: str) -> dict:
+	"""Delete/revoke an issued LMS Certificate by name."""
+	_require_roles(ADMIN_ROLES)
+	frappe.delete_doc("LMS Certificate", certificate, ignore_permissions=True)
+	return {"revoked": certificate}
+
+
+@frappe.whitelist()
+def export_certificate_pdf(
+	certificate: str,
+	template: str | None = None,
+	color_space: str = "RGB",
+) -> dict:
+	"""Render an LMS Certificate to PDF (base64), optionally converting to CMYK via Ghostscript."""
+	_require_roles(STAFF_ROLES)
+	doc = frappe.get_doc("LMS Certificate", certificate)
+	print_format = template or doc.template or get_default_certificate_template()
+	pdf_bytes = frappe.get_print(
+		"LMS Certificate",
+		doc.name,
+		print_format=print_format,
+		as_pdf=True,
+	)
+
+	requested_cs = (color_space or "RGB").strip().upper()
+	actual_cs = "RGB"
+	if requested_cs == "CMYK":
+		gs_bin = shutil.which("gs")
+		if not gs_bin:
+			frappe.throw(_("Ghostscript (gs) is required on the server to convert PDFs to CMYK."))
+		with tempfile.TemporaryDirectory() as tmpdir:
+			in_path = os.path.join(tmpdir, "in.pdf")
+			out_path = os.path.join(tmpdir, "out_cmyk.pdf")
+			with open(in_path, "wb") as f:
+				f.write(pdf_bytes)
+			subprocess.run(
+				[
+					gs_bin,
+					"-dSAFER",
+					"-dBATCH",
+					"-dNOPAUSE",
+					"-sDEVICE=pdfwrite",
+					"-sColorConversionStrategy=CMYK",
+					"-dProcessColorModel=/DeviceCMYK",
+					f"-sOutputFile={out_path}",
+					in_path,
+				],
+				check=True,
+				capture_output=True,
+			)
+			with open(out_path, "rb") as f:
+				pdf_bytes = f.read()
+			actual_cs = "CMYK"
+
+	return {
+		"certificate": doc.name,
+		"template": print_format,
+		"color_space": actual_cs,
+		"filename": f"{doc.name}.pdf",
+		"size_bytes": len(pdf_bytes),
+		"content_base64": base64.b64encode(pdf_bytes).decode("ascii"),
 	}
 
 

@@ -30,6 +30,9 @@ All methods live under `lms.lms.mcp_tools.<method_name>` and require a Desk User
 - `lms.lms.mcp_tools.list_certificate_templates(include_disabled=0)`
 - `lms.lms.mcp_tools.upsert_certificate_template(name, html, css=None, default_print_language="ar", disabled=0)`
 - `lms.lms.mcp_tools.issue_certificate(member, issue_date=None, template=None, course=None, batch_name=None, expiry_date=None, published=1)`
+- `lms.lms.mcp_tools.list_certificates(member=None, course=None, batch_name=None, published=None, limit=100)`
+- `lms.lms.mcp_tools.revoke_certificate(certificate)`
+- `lms.lms.mcp_tools.export_certificate_pdf(certificate, template=None, color_space="RGB")`
 
 ## 4. Coupons, Students, Media, CSVs, SEO & Config
 - `lms.lms.mcp_tools.upsert_coupon(code, discount_type="Percentage", percentage_discount=0, fixed_amount_discount=0, applicable_items=None, expires_on=None, usage_limit=0, enabled=1, name=None)`
