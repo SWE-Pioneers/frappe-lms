@@ -1,6 +1,8 @@
 import { Pencil } from 'lucide-vue-next'
 import { createApp, h } from 'vue'
+import AssignmentBlock from '@/components/AssignmentBlock.vue'
 import AssessmentPlugin from '@/components/AssessmentPlugin.vue'
+import { usersStore } from '../stores/user'
 import translationPlugin from '../translation'
 import { call } from 'frappe-ui'
 import router from '@/router'
@@ -45,40 +47,20 @@ export class Assignment {
 	renderAssignment(assignment) {
 		if (this.readOnly) {
 			const renderSubmission = (submission) => {
-				// The iframe is its own app instance, so Student View has to
-				// travel in the URL rather than through provide/inject.
-				const studentView = this.studentView ? '&studentView=1' : ''
-				const submissionPath = getLmsRoute(
-					`assignment-submission/${assignment}/${
-						submission || 'new'
-					}?fromLesson=1${studentView}`
-				)
-				this.wrapper.innerHTML = `
-					<div class="border md:border-0 rounded-lg overflow-hidden mb-4">
-						<button
-							type="button"
-							data-hw-toggle="1"
-							class="flex md:hidden w-full items-center justify-between gap-2 p-4 text-start bg-surface-gray-1"
-						>
-							<span class="font-semibold text-ink-gray-9">${__('Assignment')}</span>
-							<span class="text-ink-gray-6 transition-transform" data-hw-chevron="1">▾</span>
-						</button>
-						<div data-hw-body="1" class="hidden md:block">
-							<iframe src="${submissionPath}" class="w-full h-[500px]"></iframe>
-						</div>
-					</div>
-				`
-				const btn = this.wrapper.querySelector('[data-hw-toggle]')
-				const body = this.wrapper.querySelector('[data-hw-body]')
-				const chevron = this.wrapper.querySelector('[data-hw-chevron]')
-				if (btn && body) {
-					btn.addEventListener('click', () => {
-						const isHidden = body.classList.contains('hidden')
-						body.classList.toggle('hidden', !isHidden)
-						btn.classList.toggle('border-b', isHidden)
-						if (chevron) chevron.style.transform = isHidden ? 'rotate(180deg)' : ''
-					})
+				const { userResource } = usersStore()
+				this.assignmentApp?.unmount()
+				this.assignmentApp = createApp(AssignmentBlock, {
+					assignmentID: assignment,
+					submissionName: submission || 'new',
+					studentView: this.studentView,
+				})
+				this.assignmentApp.use(translationPlugin)
+				this.assignmentApp.use(router)
+				this.assignmentApp.provide('$user', userResource)
+				this.assignmentApp.config.errorHandler = (err) => {
+					console.error('[lms] in-lesson assignment failed to render', err)
 				}
+				this.assignmentApp.mount(this.wrapper)
 			}
 			call('lms.lms.api.get_own_assignment_submission', {
 				assignment: assignment,
@@ -101,6 +83,10 @@ export class Assignment {
 			</div>`
 			return
 		})
+	}
+
+	destroy() {
+		this.assignmentApp?.unmount()
 	}
 
 	renderAssignmentModal() {
